@@ -81,7 +81,7 @@
 
 	{#if $demo.step === 'error'}
 		<div class="rounded-lg border border-destructive p-4 text-destructive">
-			<p>{$demo.message}</p>
+			<p class="wrap-anywhere">{$demo.message}</p>
 			<Button variant="outline" onclick={() => demo.reset()}>Start over</Button>
 		</div>
 	{/if}
