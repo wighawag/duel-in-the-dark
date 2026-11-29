@@ -58,11 +58,11 @@
 			{$activity.action}: {$activity.step}…
 		</p>
 	{:else if $activity.step === 'done' && $activity.result.status === 'error'}
-		<p class="text-destructive">
+		<p class="wrap-anywhere text-destructive">
 			{$activity.action} failed: {$activity.result.message}
 		</p>
 	{:else if $activity.step === 'failed'}
-		<p class="text-destructive">
+		<p class="wrap-anywhere text-destructive">
 			{$activity.action} failed: {$activity.message}
 		</p>
 	{/if}
