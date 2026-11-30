@@ -938,7 +938,12 @@ describe('a create estimated as the second match of a block but mined first', fu
 			// X waits in the mempool with a low tip.
 			const gasX = BigInt(await rpc('eth_estimateGas', [tx(x, px)]));
 			await rpc('eth_sendTransaction', [
-				{...tx(x, px), gas: hex(gasX), maxPriorityFeePerGas: '0x1', maxFeePerGas},
+				{
+					...tx(x, px),
+					gas: hex(gasX),
+					maxPriorityFeePerGas: '0x1',
+					maxFeePerGas,
+				},
 			]);
 			// Y is estimated on top of X (default tag: pending), as a wallet
 			// does, then sent with a higher tip so it is mined first.
