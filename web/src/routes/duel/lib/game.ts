@@ -1,7 +1,7 @@
 import {writable, type Readable} from 'svelte/store';
-import type {Context} from '$lib/context/types';
-import type {DuelStateStore, MatchSummary} from '$lib/duel/state';
-import {getZK, getCircuits} from '$lib/zk';
+import type {Context} from '#lib/context/types.js';
+import type {DuelStateStore, MatchSummary} from '#lib/duel/state.js';
+import {getZK, getCircuits} from '#lib/zk/index.js';
 import type {
 	AnswerChoice,
 	Duel,
@@ -19,20 +19,20 @@ import {
 	type SendDeps,
 	type SendResult,
 	type WriteRequest,
-} from '$lib/zk-game/send';
+} from '#lib/zk-game/send.js';
 
 /**
  * duel-in-the-dark's client: what the /duel page shows and does.
  *
- * Reads are the app context's `onchainState` (see $lib/duel). Every action
+ * Reads are the app context's `onchainState` (see #lib/duel). Every action
  * proves what it has to (in the browser) against the state the chain holds
  * RIGHT NOW (read fresh, not from the polled view, so a proof is never made
  * for a state that already moved on), stores any new secret BEFORE sending
- * (see $lib/zk-game/secrets), sends through the right executor (see
- * $lib/zk-game/send) and refreshes. The page renders this and wires clicks.
+ * (see #lib/zk-game/secrets.js), sends through the right executor (see
+ * #lib/zk-game/send.js) and refreshes. The page renders this and wires clicks.
  */
 
-export type {MatchStatus, MatchSummary, GameView} from '$lib/duel/state';
+export type {MatchStatus, MatchSummary, GameView} from '#lib/duel/state.js';
 
 export type Activity =
 	| {step: 'idle'}

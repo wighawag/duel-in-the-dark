@@ -1,5 +1,5 @@
 <script lang="ts">
-	import {Spinner} from '$lib/shadcn/ui/spinner';
+	import {Spinner} from '#lib/shadcn/ui/spinner/index.js';
 	import type {ActivityLine} from './lib/activity';
 
 	let {line}: {line: ActivityLine | undefined} = $props();

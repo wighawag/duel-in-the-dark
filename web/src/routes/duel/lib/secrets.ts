@@ -2,9 +2,9 @@ import type {DuelSecret} from 'duel-in-the-dark-circuits/duel';
 import {
 	createSecretStore as createStore,
 	type SecretStore as Store,
-} from '$lib/zk-game/secrets';
+} from '#lib/zk-game/secrets.js';
 
-/** This game's secrets, in the shared store (see $lib/zk-game/secrets). */
+/** This game's secrets, in the shared store (see #lib/zk-game/secrets.js). */
 export type SecretStore = Store<DuelSecret>;
 
 export function createSecretStore(

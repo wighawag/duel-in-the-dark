@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {createSecretStore} from '$lib/zk-game/secrets';
+import {createSecretStore} from '#lib/zk-game/secrets.js';
 
 type Secret = {room: number; commitment: string};
 const isSecret = (v: unknown): v is Secret =>

@@ -37,11 +37,11 @@ function labelAsAddress(label: string): string {
  * contract (as /contracts lists it), one of that contract's view functions and
  * the write the contracts page's suites send. The values are a node's own: here
  * the greetings demo and its GreetingsRegistry. The app names the same page in
- * `MAIN_PAGE` of its `$app-specific` module; a node changes both.
+ * `MAIN_PAGE` of its `#app-specific` module; a node changes both.
  */
 export const MAIN_PAGE = {
 	// Here the main page is the game, Duel in the Dark (`MAIN_PAGE` of the
-	// game's `$app-specific` module, `src/lib/duel/app.ts`), and its contract
+	// game's `#app-specific` module, `src/lib/duel/app.ts`), and its contract
 	// is Duel. Its read and write are template-zk-game's, which Duel inherits
 	// from ZKMatches.
 	route: '/duel/',
