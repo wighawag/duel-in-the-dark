@@ -1,5 +1,5 @@
 import {describe, it, expect} from 'vitest';
-import {getZK, getCircuits, randomField} from '$lib/zk';
+import {getZK, getCircuits, randomField} from '#lib/zk/index.js';
 
 // Runs in the `client` project, i.e. in a real headless chromium: the point is
 // that the wasm prover loads and proves under the browser build of bb.js and

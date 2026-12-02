@@ -1,7 +1,7 @@
 import {get, writable, type Readable} from 'svelte/store';
-import type {Context} from '$lib/context/types';
-import type {GameStateStore, MatchSummary} from '$lib/game/state';
-import {getZK, getCircuits} from '$lib/zk';
+import type {Context} from '#lib/context/types.js';
+import type {GameStateStore, MatchSummary} from '#lib/game/state.js';
+import {getZK, getCircuits} from '#lib/zk/index.js';
 import type {
 	HideAndSeek,
 	HideAndSeekSecret,
@@ -14,19 +14,19 @@ import {
 	type SendDeps,
 	type SendResult,
 	type WriteRequest,
-} from '$lib/zk-game/send';
+} from '#lib/zk-game/send.js';
 
 /**
  * The reference game's client: what the /hide-and-seek page shows and does.
  *
- * Reads are the app context's `onchainState` (see $lib/game). Every action is a
+ * Reads are the app context's `onchainState` (see #lib/game). Every action is a
  * method that proves what it has to (in the browser), stores any new secret
  * BEFORE sending (see secrets.ts), sends through the right executor (see
  * send.ts) and refreshes. The page renders this and wires buttons to it.
  */
 
-export {STATUS} from '$lib/game/state';
-export type {MatchStatus, MatchSummary, GameView} from '$lib/game/state';
+export {STATUS} from '#lib/game/state.js';
+export type {MatchStatus, MatchSummary, GameView} from '#lib/game/state.js';
 
 export type Activity =
 	| {step: 'idle'}

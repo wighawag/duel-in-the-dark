@@ -2,8 +2,8 @@ import {describe, it, expect, afterAll} from 'vitest';
 import {get} from 'svelte/store';
 import {createWalletClient, custom, parseEther} from 'viem';
 import {privateKeyToAccount} from 'viem/accounts';
-import {createContext} from '$lib/context/index';
-import {createEmbeddedWorld, type EmbeddedWorld} from '$lib/embedded';
+import {createContext} from '#lib/context/index.js';
+import {createEmbeddedWorld, type EmbeddedWorld} from '#lib/embedded/index.js';
 import {config, extensions} from 'template-zk-game-contracts/rocketh/config.js';
 import deployVerifiers from 'template-zk-game-contracts/deploy/000_deploy_verifiers.js';
 import deployHideAndSeek from 'template-zk-game-contracts/deploy/002_deploy_hide_and_seek.js';
@@ -11,7 +11,7 @@ import {createZK} from 'template-zk-game-circuits';
 import {circuits} from 'template-zk-game-circuits/circuits';
 import {createHideAndSeek} from 'template-zk-game-circuits/hide-and-seek';
 import {createHideAndSeekGame} from '../../../src/routes/hide-and-seek/lib/game';
-import {createGameState} from '$lib/game/state';
+import {createGameState} from '#lib/game/state.js';
 import {readable} from 'svelte/store';
 import {createSecretStore} from '../../../src/routes/hide-and-seek/lib/secrets';
 import {roleIn} from '../../../src/routes/hide-and-seek/lib/view';
@@ -63,7 +63,7 @@ describe('/hide-and-seek against an embedded chain', () => {
 			establishConnection: world.establishConnection,
 		});
 		const storage = memoryStorage();
-		// The app's onchainState, built as $lib/game/app.ts builds it but without
+		// The app's onchainState, built as #lib/game/app.js builds it but without
 		// the fetch gate: nothing is connected here, and the gate (correctly) keeps
 		// an unconnected app from reading.
 		const onchainState = createGameState({
