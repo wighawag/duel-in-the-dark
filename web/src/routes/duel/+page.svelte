@@ -1,8 +1,8 @@
 <script lang="ts">
 	import DefaultHead from '../../lib/metadata/DefaultHead.svelte';
-	import {Button} from '$lib/shadcn/ui/button';
-	import {Spinner} from '$lib/shadcn/ui/spinner';
-	import {getAppContext} from '$lib';
+	import {Button} from '#lib/shadcn/ui/button/index.js';
+	import {Spinner} from '#lib/shadcn/ui/spinner/index.js';
+	import {getAppContext} from '#lib';
 	import {formatEther, parseEther} from 'viem';
 	import Ship from './Ship.svelte';
 	import ActivityStatus from './ActivityStatus.svelte';

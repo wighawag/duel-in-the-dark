@@ -1,11 +1,11 @@
 import {derived, readable, type Readable} from 'svelte/store';
 import type {PublicClient} from 'viem';
-import type {TypedDeployments} from '$lib/deployments-store';
-import type {Account} from '$lib/core/connection/types';
+import type {TypedDeployments} from '#lib/deployments-store.js';
+import type {Account} from '#lib/core/connection/types.js';
 import {
 	createPollingStore,
 	type PollingStore,
-} from '$lib/core/connection/polling-store';
+} from '#lib/core/connection/polling-store.js';
 
 /**
  * The game's onchain state, the app context's `onchainState`: the latest

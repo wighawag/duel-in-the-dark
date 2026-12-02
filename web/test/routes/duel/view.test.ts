@@ -21,7 +21,7 @@ import {
 	type ActedEvent,
 } from '../../../src/routes/duel/lib/history';
 import {isSecret} from '../../../src/routes/duel/lib/secrets';
-import type {MatchSummary} from '$lib/duel/state';
+import type {MatchSummary} from '#lib/duel/state.js';
 
 const A = '0x00000000000000000000000000000000000000aa';
 const B = '0x00000000000000000000000000000000000000bb';

@@ -1,7 +1,7 @@
 import {describe, it, expect, afterAll} from 'vitest';
 import {get} from 'svelte/store';
-import {createContext} from '$lib/context/index';
-import {createEmbeddedWorld, type EmbeddedWorld} from '$lib/embedded';
+import {createContext} from '#lib/context/index.js';
+import {createEmbeddedWorld, type EmbeddedWorld} from '#lib/embedded/index.js';
 import {config, extensions} from 'duel-in-the-dark-contracts/rocketh/config.js';
 import {APP_SCRIPTS} from '../../lib/app-world';
 import {createInRangeDemo} from '../../../src/routes/zk/lib/inRange';

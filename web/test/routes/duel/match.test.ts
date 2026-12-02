@@ -2,8 +2,8 @@ import {describe, it, expect, afterAll} from 'vitest';
 import {get, readable} from 'svelte/store';
 import {createWalletClient, custom, parseEther} from 'viem';
 import {privateKeyToAccount} from 'viem/accounts';
-import {createContext} from '$lib/context/index';
-import {createEmbeddedWorld, type EmbeddedWorld} from '$lib/embedded';
+import {createContext} from '#lib/context/index.js';
+import {createEmbeddedWorld, type EmbeddedWorld} from '#lib/embedded/index.js';
 import {config, extensions} from 'duel-in-the-dark-contracts/rocketh/config.js';
 import {createZK} from 'duel-in-the-dark-circuits';
 import {circuits} from 'duel-in-the-dark-circuits/circuits';
@@ -13,7 +13,7 @@ import {
 	type Transition,
 } from 'duel-in-the-dark-circuits/duel';
 import {createDuelGame} from '../../../src/routes/duel/lib/game';
-import {createDuelState} from '$lib/duel/state';
+import {createDuelState} from '#lib/duel/state.js';
 import {createSecretStore} from '../../../src/routes/duel/lib/secrets';
 import {roleIn} from '../../../src/routes/duel/lib/view';
 import {
@@ -67,7 +67,7 @@ describe('/duel against an embedded chain', () => {
 			establishConnection: world.establishConnection,
 		});
 		const storage = memoryStorage();
-		// The app's onchainState, built as $lib/duel/app.ts builds it but without
+		// The app's onchainState, built as #lib/duel/app.js builds it but without
 		// the fetch gate: nothing is connected here, and the gate (correctly)
 		// keeps an unconnected app from reading.
 		const onchainState = createDuelState({

@@ -1,11 +1,11 @@
-import type {TypedDeployments} from '$lib/deployments-store.js';
-import type {CoreServices} from '$lib/context/core.js';
-import type {SignerGrant} from '$lib/ui/delegation/grant.js';
+import type {TypedDeployments} from '#lib/deployments-store.js';
+import type {CoreServices} from '#lib/context/core.js';
+import type {SignerGrant} from '#lib/ui/delegation/grant.js';
 import {createDuelState, type DuelStateStore} from './state.js';
 
 /**
  * THIS APP'S HALF OF THE CONTEXT: duel-in-the-dark's, reached through the
- * `$app-specific` alias (svelte.config.js) in place of template-zk-game's
+ * `#app-specific` alias (svelte.config.js) in place of template-zk-game's
  * reference game (`lib/game/`, deliberately not carried: see
  * .offshoot-omissions). It exports what that module exported.
  */
@@ -22,7 +22,7 @@ export const MAIN_PAGE = {
 
 /**
  * WHAT THIS APP'S BROWSER KEY IS FOR, in the sentences of ui/delegation/grant.ts.
- * Stakes and withdrawals still go through the wallet, see $lib/zk-game/send.ts.
+ * Stakes and withdrawals still go through the wallet, see #lib/zk-game/send.js.
  */
 export const SIGNER_GRANT: SignerGrant = {
 	action: 'play your turns',

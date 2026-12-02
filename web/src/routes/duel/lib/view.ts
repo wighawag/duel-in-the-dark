@@ -23,7 +23,7 @@ import {
 	type Hidden,
 	type Room,
 } from 'duel-in-the-dark-circuits/duel';
-import type {MatchSummary} from '$lib/duel/state';
+import type {MatchSummary} from '#lib/duel/state.js';
 import type {Ending} from './history';
 
 /**
