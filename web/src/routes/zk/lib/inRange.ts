@@ -1,6 +1,12 @@
 import {writable, type Readable} from 'svelte/store';
 import type {Context} from '#lib/context/types.js';
-import {getZK, getCircuits, randomField, type Proof, type Hex} from '#lib/zk/index.js';
+import {
+	getZK,
+	getCircuits,
+	randomField,
+	type Proof,
+	type Hex,
+} from '#lib/zk/index.js';
 
 /**
  * The template's smallest hidden-information round trip, end to end in the
