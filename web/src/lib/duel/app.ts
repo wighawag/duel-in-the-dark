@@ -5,7 +5,7 @@ import {createDuelState, type DuelStateStore} from './state.js';
 
 /**
  * THIS APP'S HALF OF THE CONTEXT: duel-in-the-dark's, reached through the
- * `#app-specific` alias (svelte.config.js) in place of template-zk-game's
+ * `#app-specific` import (web/package.json) in place of template-zk-game's
  * reference game (`lib/game/`, deliberately not carried: see
  * .offshoot-omissions). It exports what that module exported.
  */
