@@ -43,8 +43,7 @@ contracts/slippy.config.js                 the generated verifiers' layout is Az
 contracts/test/js/utils/index.ts           the fixtures deploy the verifiers and HideAndSeek, and a turn-limited game
 
 # The web package
-web/package.json                           this repo's names, and the circuits and contracts packages
-web/svelte.config.js                       `$app-specific` points at the game (src/lib/game/app.ts)
+web/package.json                           this repo's names, the circuits and contracts packages, and `#app-specific` pointing at the game (src/lib/game/app.ts)
 web/src/lib/ui/navbar/navbar.svelte        the navbar's link to the prover demo (/zk/)
 web/src/routes/+page.svelte                no "Play Offline": this template omits the offline demo
 web/src/web-config.json                    the brand: this template's name, description (README.zk-game.md's first sentence, shortened) and repository
