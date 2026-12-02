@@ -80,27 +80,27 @@ contracts/test/solidity/GreetingsRegistry
 
 # THE DEMO'S ROUTES. `/hide-and-seek` is the game, `/zk` the prover demo.
 # `/offline-demo` embedded `/demo` on an in-tab chain; a 2-player match against
-# nobody is not a game, so it went with it, and `$lib/offline.ts` (which only it
-# used) with it. The in-tab chain itself (`$lib/embedded`) stays: the tests use it.
+# nobody is not a game, so it went with it, and `#lib/offline.js` (which only it
+# used) with it. The in-tab chain itself (`#lib/embedded`) stays: the tests use it.
 web/src/routes/demo
 web/src/routes/offline-demo
 web/src/lib/offline.ts
-# Where `$lib/offline.ts` runs its chain (in a Worker, in a browser): nothing
+# Where `#lib/offline.js` runs its chain (in a Worker, in a browser): nothing
 # else uses it, so it went with it.
 web/src/lib/offline-node.ts
 web/src/lib/offline-node-host.ts
 web/src/lib/offline-node-worker.ts
 web/test/lib/offline-node.test.ts
-# The offline world's opener, which `$lib/offline.ts` composes, and the suite of
+# The offline world's opener, which `#lib/offline.js` composes, and the suite of
 # the `/offline-demo` it boots: with neither here, nothing would open a world,
-# and the opener reads `$lib/offline-node`, which went above.
+# and the opener reads `#lib/offline-node.js`, which went above.
 web/src/lib/offline-world.ts
 web/test/lib/offline-world.test.ts
 web/e2e/tests/offline-demo.e2e.ts
 
 # THE HALF OF THE CONTEXT A FORK IS MEANT TO REPLACE, and its two demo-only
-# modules. `$app-specific` points at `web/src/lib/game/app.ts` instead (see
-# svelte.config.js); `$lib/game/state.ts` is this app's onchain state.
+# modules. `#app-specific` points at `web/src/lib/game/app.ts` instead (see
+# web/package.json's `imports`); `#lib/game/state.js` is this app's onchain state.
 web/src/lib/context/app.ts
 web/src/lib/onchain/state.ts
 web/src/lib/view/index.ts
