@@ -5,7 +5,7 @@ import {createGameState, type GameStateStore} from './state.js';
 
 /**
  * THIS APP'S HALF OF THE CONTEXT: the game's, reached through the
- * `#app-specific` alias (svelte.config.js) instead of jolly-roger's greetings
+ * `#app-specific` import (web/package.json) instead of jolly-roger's greetings
  * demo (`context/app.ts`, deliberately not carried: see .offshoot-omissions).
  *
  * The alias contract is what jolly-roger's file exported: `createAppContext`,
