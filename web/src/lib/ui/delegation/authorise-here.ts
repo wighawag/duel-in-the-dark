@@ -14,7 +14,7 @@ import type {Context} from '#lib/context/types.js';
  * where that question has exactly one possible answer, and a question with one
  * possible answer is not consent, it is a gate.
  *
- * THE CALLER THAT HAS ONE IS AN OFFLINE WORLD (`#lib/offline`). Its account is
+ * THE CALLER THAT HAS ONE IS AN OFFLINE WORLD (`#lib/offline.js`). Its account is
  * a wallet the world generated, on a chain in the tab, holding money the world
  * invented; registering this browser's signer as a delegate of that account,
  * and funding it, has the same wallet as payer and payee. Nobody is being asked
@@ -23,7 +23,7 @@ import type {Context} from '#lib/context/types.js';
  * WHY IT CANNOT HAPPEN IN THE WORLD'S PROVISIONING. The signer is derived in the
  * tab from the wallet SIGNATURE sign-in asks for, which happens after the
  * deploy, after the context, and after provisioning has returned; so this runs
- * once the world has signed in (`#lib/offline-world`'s `connectTheWorld`),
+ * once the world has signed in (`#lib/offline-world.js`'s `connectTheWorld`),
  * which is the first moment there is an address to register.
  *
  * THE SAME TWO FUNCTIONS THE DIALOG WOULD HAVE USED, deliberately.

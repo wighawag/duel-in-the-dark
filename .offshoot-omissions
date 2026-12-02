@@ -80,8 +80,8 @@ contracts/src/HideAndSeek
 contracts/deploy/002_deploy_hide_and_seek.ts
 contracts/test/js/HideAndSeek.test.ts
 
-# ITS HALF OF THE APP CONTEXT. `$app-specific` points at web/src/lib/duel/app.ts
-# instead (svelte.config.js), with the duel's onchain state beside it.
+# ITS HALF OF THE APP CONTEXT. `#app-specific` points at web/src/lib/duel/app.ts
+# instead (web/package.json's `imports`), with the duel's onchain state beside it.
 web/src/lib/game
 
 # ITS PAGE AND SUITES. `/duel` is the game; test/routes/duel and

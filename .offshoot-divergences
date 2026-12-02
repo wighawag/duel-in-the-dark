@@ -49,8 +49,7 @@ contracts/test/js/InRangeVerifier.test.ts  the circuits package under this repo'
 contracts/test/js/utils/index.ts           the fixtures deploy the duel's verifiers and Duel
 
 # The web package
-web/package.json                           this repo's names
-web/svelte.config.js                       `$app-specific` points at the duel (src/lib/duel/app.ts)
+web/package.json                           this repo's names, and `#app-specific` pointing at the duel (src/lib/duel/app.ts)
 web/src/web-config.json                    the brand: Duel in the Dark's name, description and repository
 web/src/lib/zk/index.ts                    the circuits package under this repo's name
 
