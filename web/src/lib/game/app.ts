@@ -1,11 +1,11 @@
-import type {TypedDeployments} from '$lib/deployments-store.js';
-import type {CoreServices} from '$lib/context/core.js';
-import type {SignerGrant} from '$lib/ui/delegation/grant.js';
+import type {TypedDeployments} from '#lib/deployments-store.js';
+import type {CoreServices} from '#lib/context/core.js';
+import type {SignerGrant} from '#lib/ui/delegation/grant.js';
 import {createGameState, type GameStateStore} from './state.js';
 
 /**
  * THIS APP'S HALF OF THE CONTEXT: the game's, reached through the
- * `$app-specific` alias (svelte.config.js) instead of jolly-roger's greetings
+ * `#app-specific` alias (svelte.config.js) instead of jolly-roger's greetings
  * demo (`context/app.ts`, deliberately not carried: see .offshoot-omissions).
  *
  * The alias contract is what jolly-roger's file exported: `createAppContext`,
@@ -17,7 +17,7 @@ import {createGameState, type GameStateStore} from './state.js';
  * WHAT THIS APP'S BROWSER KEY IS FOR, in the sentences of ui/delegation/grant.ts
  * ("so the app can play your turns without asking you to sign every time").
  * Accurate on purpose: stakes and withdrawals still go through the wallet, see
- * $lib/zk-game/send.ts.
+ * #lib/zk-game/send.js.
  */
 /**
  * THE APP'S MAIN PAGE, here the game, for the inherited chrome that links to

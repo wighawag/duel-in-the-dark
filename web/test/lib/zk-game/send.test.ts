@@ -6,7 +6,7 @@ import {
 	sendFromAccount,
 	withGasHeadroom,
 	type SendDeps,
-} from '$lib/zk-game/send';
+} from '#lib/zk-game/send.js';
 
 // QA F9: a limit equal to the estimate starves the proof verifier as soon as
 // the block differs from the state it was estimated on (two first matches in

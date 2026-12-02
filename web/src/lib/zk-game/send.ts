@@ -1,16 +1,16 @@
 import {get} from 'svelte/store';
-import type {Context} from '$lib/context/types';
+import type {Context} from '#lib/context/types.js';
 import {
 	InsufficientFundsError,
 	isStoppedWaitingError,
 	isUserRejectionError,
-} from '$lib/core/transaction';
+} from '#lib/core/transaction/index.js';
 import {
 	txErrorDetails,
 	txErrorSummary,
-} from '$lib/core/transaction/tx-error-summary';
-import {connectionRefusal, isUserDecision} from '$lib/core/connection/refusal';
-import {NotRegisteredError} from '$lib/ui/delegation/delegation-check';
+} from '#lib/core/transaction/tx-error-summary.js';
+import {connectionRefusal, isUserDecision} from '#lib/core/connection/refusal.js';
+import {NotRegisteredError} from '#lib/ui/delegation/delegation-check.js';
 import type {Abi, ContractFunctionParameters} from 'viem';
 
 /**
