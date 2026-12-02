@@ -9,7 +9,10 @@ import {
 	txErrorDetails,
 	txErrorSummary,
 } from '#lib/core/transaction/tx-error-summary.js';
-import {connectionRefusal, isUserDecision} from '#lib/core/connection/refusal.js';
+import {
+	connectionRefusal,
+	isUserDecision,
+} from '#lib/core/connection/refusal.js';
 import {NotRegisteredError} from '#lib/ui/delegation/delegation-check.js';
 import type {Abi, ContractFunctionParameters} from 'viem';
 

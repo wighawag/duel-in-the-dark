@@ -17,7 +17,7 @@ import {config, extensions, APP_SCRIPTS, APP_CONTRACT} from '../app-world';
 // cannot tell a context describing the world it was given from one describing
 // the app's build-time chain, because they are the same. Here they are not:
 // the chain id, the contract addresses and the records all differ from the
-// generated `#lib/deployments.js`, so every assertion below fails if the context
+// generated `#lib/deployments`, so every assertion below fails if the context
 // quietly falls back.
 
 const DEPLOYER =
@@ -76,7 +76,7 @@ describe('an embedded world', () => {
 		// see "Deterministic deployments" in README.md), so an embedded world
 		// lands its contracts at exactly the addresses a fresh LOCAL deploy
 		// does. The assertion passed only
-		// because the generated `#lib/deployments.js` was the install-time SEPOLIA
+		// because the generated `#lib/deployments` was the install-time SEPOLIA
 		// fallback; `pnpm start` deploys locally and re-exports, and then it
 		// failed with one address diffed against itself. Two identical recipes
 		// producing one address is not the world leaking. What makes these
