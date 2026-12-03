@@ -5,7 +5,7 @@
   "private": true,
   "type": "module",
   "lan": {
-    "pnpmDepsHash": "sha256-yytiZvfRznVhKo8/s9W/FBsmVND52BvpYsjQhbJXjNg=",
+    "pnpmDepsHash": "sha256-ZmwZ3M3rPLRY/IeEvwFWsbyM3bgC5mDKdy5Q8EYRZfA=",
     "preBuild": "pnpm --filter ./circuits exec tsc",
     "deployBin": "duel-deploy",
     "description": "Two players hunt each other through a dark ship; every move proven in zero knowledge."
