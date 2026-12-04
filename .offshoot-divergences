@@ -35,7 +35,7 @@ AGENTS.md                                  the Noir rules: nargo from the devshe
 flake.nix                                  the devshell pinning nargo to the JS prover, beside the LAN package
 package.json                               its AGPL-3.0 licence, the circuits' scripts and test, the LAN package's preBuild and its pnpmDepsHash for this lockfile, this repo's names
 pnpm-lock.yaml                             the circuits package and its Noir and bb.js dependencies
-pnpm-workspace.yaml                        the circuits package in the workspace
+pnpm-workspace.yaml                        the circuits package in the workspace, and msgpackr-extract's build skipped
 
 # The contracts: the game and its verifiers instead of the greetings demo
 contracts/.prettierignore                  the generated verifiers are not reformatted
