@@ -29,21 +29,22 @@
 
 # The repo's identity, documents and workspace
 README.md                                  a pointer to README.zk-game.md above the inherited README, its package names this repo's
+LICENSE                                    this template's licence, AGPL-3.0 (jolly-roger's is MIT)
 AGENTS.md                                  the Noir rules: nargo from the devshell, the generated files, the pinned trio, the commitments in step
 .offshoot-omissions                        this template's own omissions: the greetings demo and its contract, the offline demo and its world
 flake.nix                                  the devshell pinning nargo to the JS prover, beside the LAN package
-package.json                               the circuits' scripts and test, the LAN package's preBuild and its pnpmDepsHash for this lockfile, this repo's names
+package.json                               its AGPL-3.0 licence, the circuits' scripts and test, the LAN package's preBuild and its pnpmDepsHash for this lockfile, this repo's names
 pnpm-lock.yaml                             the circuits package and its Noir and bb.js dependencies
 pnpm-workspace.yaml                        the circuits package in the workspace
 
 # The contracts: the game and its verifiers instead of the greetings demo
 contracts/.prettierignore                  the generated verifiers are not reformatted
-contracts/package.json                     this repo's names, the circuits package, and lint without the Solidity tests it has none of
+contracts/package.json                     its AGPL-3.0 licence, this repo's names, the circuits package, and lint without the Solidity tests it has none of
 contracts/slippy.config.js                 the generated verifiers' layout is Aztec's: only the rules it trips relaxed
 contracts/test/js/utils/index.ts           the fixtures deploy the verifiers and HideAndSeek, and a turn-limited game
 
 # The web package
-web/package.json                           this repo's names, the circuits and contracts packages, and `#app-specific` pointing at the game (src/lib/game/app.ts)
+web/package.json                           its AGPL-3.0 licence, this repo's names, the circuits and contracts packages, and `#app-specific` pointing at the game (src/lib/game/app.ts)
 web/src/lib/ui/navbar/navbar.svelte        the navbar's link to the prover demo (/zk/)
 web/src/routes/+page.svelte                no "Play Offline": this template omits the offline demo
 web/src/web-config.json                    the brand: this template's name, description (README.zk-game.md's first sentence, shortened) and repository
