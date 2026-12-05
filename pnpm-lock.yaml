@@ -52,8 +52,8 @@ importers:
         specifier: ^26.2.0
         version: 26.2.0
       as-soon:
-        specifier: ^0.1.6
-        version: 0.1.6
+        specifier: ^0.2.0
+        version: 0.2.0
       prettier:
         specifier: ^3.9.6
         version: 3.9.6
