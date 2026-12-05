@@ -5,7 +5,7 @@
   "private": true,
   "type": "module",
   "lan": {
-    "pnpmDepsHash": "sha256-TJ5v8Wd7Gx7mWXxumMyVKR32QXJq3sE+OuJywRHe1h4=",
+    "pnpmDepsHash": "sha256-/cp5wQX53zjGKCIUGcRCGeYSUJ5qTT8YTvCoEGsDV/M=",
     "preBuild": "pnpm --filter ./circuits exec tsc",
     "deployBin": "duel-deploy",
     "description": "Two players hunt each other through a dark ship; every move proven in zero knowledge."
@@ -17,7 +17,8 @@
   "devDependencies": {
     "duel-in-the-dark-contracts": "workspace:*",
     "expand-vars": "^0.1.0",
-    "ldenv": "^0.10.0",
+    "ghostrun": "^0.1.0",
+    "ldenv": "^0.10.1",
     "localup": "^0.1.1",
     "localup-ethereum": "^0.1.0",
     "set-defaults": "^0.0.5",
