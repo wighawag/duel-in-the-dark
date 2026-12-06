@@ -98,6 +98,16 @@ web/src/lib/offline-world.ts
 web/test/lib/offline-world.test.ts
 web/e2e/tests/offline-demo.e2e.ts
 
+# JOLLY-ROGER'S BRANCH PAGES. A `README.<variant>.md` describes one branch of
+# the repository it is written in, and is true only there: these two name the
+# offline demo and the offline world's files, which this repo drops above. They
+# stay in jolly-roger, where a reader of this repo finds them:
+#   https://github.com/wighawag/jolly-roger/blob/with/embedded-chain/README.embedded-chain.md
+#   https://github.com/wighawag/jolly-roger/blob/integration/README.integration.md
+# (`README.zk-game.md`, this repo's own page, links both.)
+README.embedded-chain.md
+README.integration.md
+
 # THE HALF OF THE CONTEXT A FORK IS MEANT TO REPLACE, and its two demo-only
 # modules. `#app-specific` points at `web/src/lib/game/app.ts` instead (see
 # web/package.json's `imports`); `#lib/game/state.js` is this app's onchain state.
