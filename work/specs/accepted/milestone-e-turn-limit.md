@@ -1,7 +1,7 @@
 ---
 title: duel-in-the-dark, milestone E (a turn limit, and draws)
 type: spec
-status: proposed
+status: accepted
 created: 2026-11-03
 extends: work/specs/accepted/milestone-d-full-card-game.md
 decides-with: template-zk-game work branch (docs/plans/zk-game-framework.md, ADR-0003)
@@ -10,7 +10,7 @@ touches: branch `turn-limit` (contracts/, web/, README.duel.md), and template-zk
 
 # Spec: a match lasts at most 30 turns
 
-Built on branch `turn-limit` (2026-11-03) as specified: the generic part landed in template-zk-game `main` (a8522094) and was merged down. Duel is 24,359 of 24,576 bytes unoptimised, so no optimiser was needed. Differences: the template's HideAndSeek page also tells a draw from a loss (a `drawn` flag); the inherited `endTurn` reaching the limit costs about 95k gas for a draw (two refunds), see work/notes/findings/gas-per-duel-action.md. The duel e2e only changed its final assertions ("You won: two hits.").
+Built on branch `turn-limit` (2026-11-03) and merged into `main` (2026-11-04, with the LAN package on top) as specified: the generic part landed in template-zk-game `main` (a8522094) and was merged down. Duel is 24,359 of 24,576 bytes unoptimised, so no optimiser was needed. Differences: the template's HideAndSeek page also tells a draw from a loss (a `drawn` flag); the inherited `endTurn` reaching the limit costs about 95k gas for a draw (two refunds), see work/notes/findings/gas-per-duel-action.md. The duel e2e only changed its final assertions ("You won: two hits.").
 
 ## The rule
 
