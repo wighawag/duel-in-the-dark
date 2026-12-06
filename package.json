@@ -5,7 +5,7 @@
   "private": true,
   "type": "module",
   "lan": {
-    "pnpmDepsHash": "sha256-CivChb1Hud0fnTzE1ZFwWWNGRNjZYmM4hqF2gmgUXz4=",
+    "pnpmDepsHash": "sha256-RBYKeBHwnsLbpt0XIrKqxB4+4EeM/D8N6HJ1h3Ksi1o=",
     "preBuild": "pnpm --filter ./circuits exec tsc"
   },
   "packageManager": "pnpm@11.29.0",
