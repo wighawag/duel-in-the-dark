@@ -10,7 +10,7 @@
 // no duel rule in Solidity.
 //
 // The contract builds `state` from its storage; only `next` comes from the
-// player. The design is on duel's `work` branch:
+// player. The design is in this repo's work/ folder:
 // work/specs/accepted/milestone-c-noir-parity.md, then
 // work/specs/accepted/milestone-d-full-card-game.md.
 pub mod ship;

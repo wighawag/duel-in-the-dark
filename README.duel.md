@@ -53,7 +53,7 @@ In the circuits. `circuits/duel/src/lib.nr` holds the ship and one function per 
 | `duel_effect` | a listen, and the Coolant Purge, Maintenance Chute, Stim Rations and Motion Tracker |
 | `duel_answer` | the truthful answer to any of the above, including the move a hit forces |
 
-The contract takes every action through one function, `act(matchId, player, circuit, next, proof)`, and emits `Acted` for each, which is the match's history. The design, with every public input, is on the `work` branch: `git show work:work/specs/accepted/milestone-d-full-card-game.md` (and its predecessor, `milestone-c-noir-parity.md`).
+The contract takes every action through one function, `act(matchId, player, circuit, next, proof)`, and emits `Acted` for each, which is the match's history. The design, with every public input, is in `work/specs/accepted/milestone-d-full-card-game.md` (and its predecessor, `milestone-c-noir-parity.md`).
 
 ## Playing locally
 
