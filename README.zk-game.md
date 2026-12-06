@@ -2,7 +2,7 @@
 
 A template for onchain games with **hidden information proven in zero knowledge**: a player keeps part of their state secret (where they are, what they hold), publishes only a commitment to it, and proves facts about it with [Noir](https://noir-lang.org) circuits that a Solidity verifier checks on chain. Nobody, the contract included, ever learns more than what each proof states.
 
-It extends [jolly-roger](https://github.com/wighawag/jolly-roger) (its `integration` branch: local signer + embedded chain), so everything described in [README.md](./README.md) still applies. This file covers what the template adds.
+It extends [jolly-roger](https://github.com/wighawag/jolly-roger) (its `integration` branch: local signer + embedded chain), so everything described in [README.md](./README.md) still applies. This file covers what the template adds. The two layers it grows from are described in jolly-roger, by [`README.integration.md`](https://github.com/wighawag/jolly-roger/blob/integration/README.integration.md) and [`README.embedded-chain.md`](https://github.com/wighawag/jolly-roger/blob/with/embedded-chain/README.embedded-chain.md) on those branches.
 
 ## What is here
 
