@@ -4,7 +4,7 @@ type: spec
 status: accepted
 created: 2026-10-31
 extends: work/specs/accepted/milestone-c-noir-parity.md
-decides-with: template-zk-game work branch (docs/plans/zk-game-framework.md milestone D, ADR-0003)
+decides-with: jolly-roger work branch, repos/template-zk-game/ (docs/plans/zk-game-framework.md milestone D, ADR-0003)
 touches: branch `milestone-d` (circuits/, contracts/, web/), and template-zk-game `main` for one generic change
 ---
 

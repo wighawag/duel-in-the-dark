@@ -4,7 +4,7 @@ type: spec
 status: accepted
 created: 2026-11-03
 extends: work/specs/accepted/milestone-d-full-card-game.md
-decides-with: template-zk-game work branch (docs/plans/zk-game-framework.md, ADR-0003)
+decides-with: jolly-roger work branch, repos/template-zk-game/ (docs/plans/zk-game-framework.md, ADR-0003)
 touches: branch `turn-limit` (contracts/, web/, README.duel.md), and template-zk-game `main` for the generic part
 ---
 

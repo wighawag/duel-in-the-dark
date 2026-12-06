@@ -3,13 +3,11 @@ title: duel-in-the-dark on template-zk-game, milestone C (parity with the 2023 d
 type: spec
 status: accepted
 created: 2026-10-31
-decides-with: template-zk-game work branch (docs/plans/zk-game-framework.md, ADR-0001, ADR-0002, ADR-0003)
+decides-with: jolly-roger work branch, repos/template-zk-game/ (docs/plans/zk-game-framework.md, ADR-0001, ADR-0002, ADR-0003)
 touches: branch `noir` (circuits/, contracts/, web/)
 ---
 
 # Spec: duel-in-the-dark at parity, on Noir
-
-This branch is not part of the main working tree. Read a file with `git show work:<path>`.
 
 Built on branch `noir` (2026-10-31): circuits, contract, web and every test layer as specified below, with one difference: in Solidity the `sealed` field is named `sealedRoom` (`sealed` is a reserved word), and so in TypeScript, which mirrors the contract's struct.
 
