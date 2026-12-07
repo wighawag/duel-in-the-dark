@@ -28,9 +28,10 @@
 
 # The repo's identity, documents and workspace
 README.md                                  a pointer to README.duel.md above the inherited README
+AGENTS.md                                  the stem's rules, and this game's LAN package (its flake output, nix/pnpm-deps.hash), which the template does not carry
 .offshoot-omissions                        this game's own omissions: template-zk-game's reference game, HideAndSeek, its circuits and suites
-flake.nix                                  the devshell's description names this game
-package.json                               this repo's names, and the LAN package's deploy command, description and pnpmDepsHash for this lockfile
+flake.nix                                  the devshell's description names this game, and the LAN package, which the template does not carry
+package.json                               this repo's names, and the LAN package's values ("lan": its build step, deploy command, description)
 pnpm-lock.yaml                             this workspace's packages under this repo's names
 
 # The circuits: the duel's instead of Hide and Seek's

@@ -61,7 +61,14 @@ The contract takes every action through one function, `act(matchId, player, circ
 
 ## On a LAN box, with no internet
 
-`nix build .#lan` packages the game for [ethereum-lan-node](https://github.com/wighawag/ethereum-lan-node), as "On a LAN box, with no internet" in README.md describes (ethereum-lan-node builds the package; this repo only sets the `"lan"` field of `package.json`). Proving needs nothing from the internet either: the CRS is committed (`circuits/crs`, see README.zk-game.md). Add it to a box as `services.ethereumLanNode.games.duel = { package = inputs.duel-in-the-dark.packages.x86_64-linux.lan; webPort = 8002; };`.
+`nix build git+file://$PWD#lan` packages this game for [ethereum-lan-node](https://github.com/wighawag/ethereum-lan-node), a box that runs its own chain and serves games to the phones and laptops on its network, with no internet at all: the static site, built for same-host urls (the chain at `//:8545`, the faucet at `//:34010`, a burner wallet in every browser, no ENS; a `web/.env.lan`, if the repository adds one, replaces those), and a deploy command the box runs to put the contracts on its chain, on every boot. The build is ethereum-lan-node's `lib.mkRockethGame`, and [its README](https://github.com/wighawag/ethereum-lan-node#a-game-from-the-template-tree) says what it does; this repository carries only the call (the `lan` output of `flake.nix`, this game's own: the template it grows from carries none) and its values.
+
+- **`nix/pnpm-deps.hash`**: after any `pnpm-lock.yaml` change, one merged from the template included, write `sha256-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA=` there and run `nix build git+file://$PWD#lan.pnpmDeps`, which fails with the right value (a build that passes proves nothing: Nix trusts a hash it has seen). `.github/workflows/lan.yml` builds the package on every push to `main` and every pull request, so a stale hash, a deploy a box could not replay (see "Deterministic deployments" in README.md) or a broken web build fails there.
+- **The `"lan"` field of `package.json`**: `preBuild` compiles the circuits package's TypeScript before the contracts, `deployBin` names the box's deploy command `duel-deploy`, and `description` is the line the box's page shows.
+- **Rehearse it before an event** with `bash scripts/rehearse-lan.sh`: it runs the package as a box does, on this machine's LAN address (geth from the box's genesis, the package's deploy run twice, the box's faucet, caddy with the box's rule), then the e2e suite in a browser that can resolve no other host: `faucet.e2e.ts` by default, or the suites named as arguments (`bash scripts/rehearse-lan.sh e2e/tests/duel.e2e.ts`). It needs ports 8545, 34010 and 28600 free on that address.
+- **Add it to a box** as `services.ethereumLanNode.games.duel = { package = inputs.duel-in-the-dark.packages.x86_64-linux.lan; webPort = 8002; };`.
+
+Anything the game needs at play time must come from the box: a font, an icon or a proving key fetched from a CDN is a page that breaks there. Proving needs nothing from the internet: the CRS is committed (`circuits/crs`, see README.zk-game.md).
 
 ## Cost
 

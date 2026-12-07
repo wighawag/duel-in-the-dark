@@ -11,9 +11,10 @@
   # leaves them to the host, and a devshell that shadowed them would make this
   # repo the odd one out.
   #
-  # The LAN package (`nix build .#lan`) is ethereum-lan-node's: its
-  # lib.mkRockethGame builds it, from this repo and the "lan" field of
-  # package.json (see "On a LAN box, with no internet" in README.md).
+  # The LAN package (`nix build .#lan`), this game's own (the template carries
+  # none), is ethereum-lan-node's: its lib.mkRockethGame builds it, from this
+  # repo, the pnpm hash in nix/pnpm-deps.hash and the "lan" field of
+  # package.json (see "On a LAN box, with no internet" in README.duel.md).
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
