@@ -11,23 +11,18 @@
   # leaves them to the host, and a devshell that shadowed them would make this
   # repo the odd one out.
   #
-  # The LAN package (`nix build .#lan`) is ethereum-lan-node's: its
-  # lib.mkRockethGame builds it, from this repo and the "lan" field of
-  # package.json (see "On a LAN box, with no internet" in README.md).
+  # No LAN package here: a game that goes on an ethereum-lan-node box adds its
+  # `lan` output to this flake (ethereum-lan-node's README, "A game from the
+  # template tree").
 
   inputs = {
     nixpkgs.url = "github:NixOS/nixpkgs/nixos-unstable";
-    ethereum-lan-node = {
-      url = "github:wighawag/ethereum-lan-node";
-      inputs.nixpkgs.follows = "nixpkgs";
-    };
   };
 
   outputs =
     {
       self,
       nixpkgs,
-      ethereum-lan-node,
     }:
     let
       noirVersion = "1.0.0";
@@ -83,14 +78,6 @@
             '';
           };
           default = self.packages.${system}.nargo;
-        }
-        # The game packaged for a LAN box (github:wighawag/ethereum-lan-node),
-        # by its lib.mkRockethGame. x86_64-linux only, as the box is.
-        // pkgs.lib.optionalAttrs (system == "x86_64-linux") {
-          lan = ethereum-lan-node.lib.mkRockethGame pkgs {
-            src = self;
-            rev = self.shortRev or self.dirtyShortRev or "unknown";
-          };
         }
       );
 

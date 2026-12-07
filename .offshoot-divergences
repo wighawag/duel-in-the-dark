@@ -32,8 +32,7 @@ README.md                                  a pointer to README.zk-game.md above 
 LICENSE                                    this template's licence, AGPL-3.0 (jolly-roger's is MIT)
 AGENTS.md                                  the Noir rules: nargo from the devshell, the generated files, the pinned trio, the commitments in step
 .offshoot-omissions                        this template's own omissions: the greetings demo and its contract, the offline demo and its world
-flake.nix                                  the devshell pinning nargo to the JS prover, beside the LAN package
-package.json                               its AGPL-3.0 licence, the circuits' scripts and test, the LAN package's preBuild and its pnpmDepsHash for this lockfile, this repo's names
+package.json                               its AGPL-3.0 licence, the circuits' scripts and test, this repo's names
 pnpm-lock.yaml                             the circuits package and its Noir and bb.js dependencies
 pnpm-workspace.yaml                        the circuits package in the workspace, and msgpackr-extract's build skipped
 

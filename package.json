@@ -4,10 +4,6 @@
   "license": "AGPL-3.0-only",
   "private": true,
   "type": "module",
-  "lan": {
-    "pnpmDepsHash": "sha256-jPzw1hmbQF1aJlERpiahsT21K0M1NGfnUEJs8AWjeZI=",
-    "preBuild": "pnpm --filter ./circuits exec tsc"
-  },
   "packageManager": "pnpm@11.29.0",
   "engines": {
     "node": ">=24"

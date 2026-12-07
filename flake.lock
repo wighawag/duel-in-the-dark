@@ -1,25 +1,5 @@
 {
   "nodes": {
-    "ethereum-lan-node": {
-      "inputs": {
-        "nixpkgs": [
-          "nixpkgs"
-        ]
-      },
-      "locked": {
-        "lastModified": 1796372964,
-        "narHash": "sha256-MsNJSIYRk3bIpt/N5f3t2qtyMTQhG2+anjiBxV5pOMg=",
-        "owner": "wighawag",
-        "repo": "ethereum-lan-node",
-        "rev": "35479a6f611b976c7c08de3270dbd7f6b46fe633",
-        "type": "github"
-      },
-      "original": {
-        "owner": "wighawag",
-        "repo": "ethereum-lan-node",
-        "type": "github"
-      }
-    },
     "nixpkgs": {
       "locked": {
         "lastModified": 1793110635,
@@ -38,7 +18,6 @@
     },
     "root": {
       "inputs": {
-        "ethereum-lan-node": "ethereum-lan-node",
         "nixpkgs": "nixpkgs"
       }
     }
