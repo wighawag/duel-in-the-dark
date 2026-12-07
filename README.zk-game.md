@@ -8,7 +8,7 @@ It extends [jolly-roger](https://github.com/wighawag/jolly-roger) (its `integrat
 
 | Path | What it is |
 | --- | --- |
-| `flake.nix` | A devshell pinning `nargo`, the Noir compiler. Only needed to change a circuit. |
+| `flake.nix` | A devshell pinning `nargo`, the Noir compiler. Only needed to change a circuit. A game that goes on an ethereum-lan-node box adds its `lan` output here, with `"preBuild": "pnpm --filter ./circuits exec tsc"` in a `"lan"` field of `package.json` (duel-in-the-dark does). |
 | `circuits/` | The Noir workspace (one member per circuit) and the TypeScript prover. |
 | `circuits/scripts/generate.ts` | Turns compiled circuits into prover artifacts and Solidity verifiers. |
 | `circuits/generated/` | Committed circuit artifacts, imported by the web and the tests. |
