@@ -31,6 +31,7 @@ README.md                                  a pointer to README.duel.md above the
 AGENTS.md                                  the stem's rules, and this game's LAN package (its flake output, nix/pnpm-deps.hash), which the template does not carry
 .offshoot-omissions                        this game's own omissions: template-zk-game's reference game, HideAndSeek, its circuits and suites
 flake.nix                                  the devshell's description names this game, and the LAN package, which the template does not carry
+flake.lock                                 the LAN package's ethereum-lan-node input, which the template's flake does not have
 package.json                               this repo's names, and the LAN package's values ("lan": its build step, deploy command, description)
 pnpm-lock.yaml                             this workspace's packages under this repo's names
 
