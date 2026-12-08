@@ -1,3 +1,4 @@
+import {keptSignInOrigins} from '../fixtures/account-data';
 import type {Page} from '@playwright/test';
 import {test, expect, describe} from '../fixtures/test';
 
@@ -24,6 +25,7 @@ describe('Hide and Seek', () => {
 		fundWalletAccounts,
 		waitForTransaction,
 		browser,
+		baseURL,
 	}) => {
 		test.setTimeout(10 * 60_000);
 
@@ -41,7 +43,10 @@ describe('Hide and Seek', () => {
 		await expect(matchButton).toBeVisible({timeout: PROVING});
 
 		// Player B, in another browser context, joins it hiding in cell 6.
-		const contextB = await browser.newContext();
+		// The sign-in kept, as the fixture's own page keeps it.
+		const contextB = await browser.newContext({
+			storageState: {cookies: [], origins: keptSignInOrigins(baseURL)},
+		});
 		const b = await contextB.newPage();
 		await b.goto('/hide-and-seek/');
 		// What the connectedPage fixture does for player A: connectWallet only walks
