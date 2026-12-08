@@ -1,3 +1,4 @@
+import {keptSignInOrigins} from '../fixtures/account-data';
 import type {Page} from '@playwright/test';
 import {test, expect, describe} from '../fixtures/test';
 
@@ -32,6 +33,7 @@ describe('Duel in the Dark', () => {
 		fundWalletAccounts,
 		waitForTransaction,
 		browser,
+		baseURL,
 	}) => {
 		test.setTimeout(15 * 60_000);
 
@@ -57,7 +59,10 @@ describe('Duel in the Dark', () => {
 			page.getByRole('button', {name: new RegExp(`^#${id} · ${status} `)});
 
 		// Player B, in another browser context, joins it from the Cargo Hold.
-		const contextB = await browser.newContext();
+		// The sign-in kept, as the fixture's own page keeps it.
+		const contextB = await browser.newContext({
+			storageState: {cookies: [], origins: keptSignInOrigins(baseURL)},
+		});
 		const b = await contextB.newPage();
 		await b.goto('/duel/');
 		const connect = b.getByRole('button', {name: /^connect$/i}).first();
