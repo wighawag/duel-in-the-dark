@@ -29,7 +29,7 @@
 		<label class="flex items-center gap-3">
 			Secret value
 			<input
-				class="w-20 rounded border px-2 py-1"
+				class="w-20 rounded border px-2 py-1 text-base"
 				type="number"
 				min="0"
 				bind:value
@@ -46,7 +46,7 @@
 		<label class="flex items-center gap-3">
 			Limit (public)
 			<input
-				class="w-20 rounded border px-2 py-1"
+				class="w-20 rounded border px-2 py-1 text-base"
 				type="number"
 				min="1"
 				bind:value={max}

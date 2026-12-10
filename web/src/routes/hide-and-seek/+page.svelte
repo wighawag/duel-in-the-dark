@@ -210,7 +210,10 @@
 			</p>
 			<label class="flex items-center gap-3">
 				Stake (ETH)
-				<input class="w-28 rounded border px-2 py-1" bind:value={stake} />
+				<input
+					class="w-28 rounded border px-2 py-1 text-base"
+					bind:value={stake}
+				/>
 			</label>
 			<Button
 				disabled={busy}
@@ -260,7 +263,7 @@
 			safe, or paste a backup to restore.
 		</p>
 		<textarea
-			class="h-24 w-full rounded border p-2 font-mono text-xs"
+			class="h-24 w-full rounded border p-2 font-mono text-base md:text-xs"
 			bind:value={backup}></textarea>
 		<div class="flex gap-2">
 			<Button
