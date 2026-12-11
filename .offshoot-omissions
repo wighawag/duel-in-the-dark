@@ -117,3 +117,14 @@ web/e2e/tests/delegation.e2e.ts
 web/test/routes/demo
 web/test/lib/onchain/state.test.ts
 web/test/lib/view/pending-operations.test.ts
+
+# THE GREETINGS' INDEXER (jolly-roger `main` since the conquest-tree plan's
+# CB1a): its processor folds GreetingsRegistry's `MessageChanged`, which this
+# repo does not deploy, and its counts are laid over the demo's view, omitted
+# above; so are the tests that fold that contract and its e2e. The framework
+# half (`web/src/lib/indexer/`, `contracts/utils/`) is kept, for a game's own
+# indexer.
+web/src/lib/onchain/indexer
+web/test/lib/onchain/indexer.test.ts
+web/test/lib/indexer/indexed.test.ts
+web/e2e/tests/greeting-counts.e2e.ts
