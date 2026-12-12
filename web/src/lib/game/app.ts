@@ -1,6 +1,8 @@
 import type {TypedDeployments} from '#lib/deployments-store.js';
 import type {CoreServices} from '#lib/context/core.js';
 import type {SignerGrant} from '#lib/ui/delegation/grant.js';
+import type {Component} from 'svelte';
+import type {ConnectionFlowViews} from '#lib/core/connection/connection-flow-state.js';
 import {createGameState, type GameStateStore} from './state.js';
 
 /**
@@ -9,7 +11,8 @@ import {createGameState, type GameStateStore} from './state.js';
  * demo (`context/app.ts`, deliberately not carried: see .offshoot-omissions).
  *
  * The alias contract is what jolly-roger's file exported: `createAppContext`,
- * `AppMembers`, `SIGNER_GRANT`, `operationScope` and `delegationRegistry`.
+ * `AppMembers`, `SIGNER_GRANT`, `operationScope`, `delegationRegistry`,
+ * `MAIN_PAGE`, `APP_OVERLAYS` and `CONNECTION_FLOW_VIEWS`.
  * A game built on this template replaces this file the same way.
  */
 
@@ -30,6 +33,15 @@ export const MAIN_PAGE = {
 	route: '/hide-and-seek/',
 	homeLink: 'Play Hide and Seek',
 } as const;
+
+/**
+ * The game's own app-wide components, mounted once by
+ * `context/AcrossPages.svelte` before its modals, and its own views for the
+ * connection flow's modals (jolly-roger's seams, `context/app.ts` there says
+ * what each is). None here: every modal is core's.
+ */
+export const APP_OVERLAYS: Component[] = [];
+export const CONNECTION_FLOW_VIEWS: ConnectionFlowViews = {};
 
 export const SIGNER_GRANT: SignerGrant = {
 	action: 'play your turns',
