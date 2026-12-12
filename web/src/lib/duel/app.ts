@@ -1,6 +1,8 @@
 import type {TypedDeployments} from '#lib/deployments-store.js';
 import type {CoreServices} from '#lib/context/core.js';
 import type {SignerGrant} from '#lib/ui/delegation/grant.js';
+import type {Component} from 'svelte';
+import type {ConnectionFlowViews} from '#lib/core/connection/connection-flow-state.js';
 import {createDuelState, type DuelStateStore} from './state.js';
 
 /**
@@ -29,6 +31,15 @@ export const SIGNER_GRANT: SignerGrant = {
 	// A game: the template's default headline ("act for you") is generic.
 	headline: 'Let this browser play for you',
 };
+
+/**
+ * The duel's own app-wide components, mounted once by
+ * `context/AcrossPages.svelte` before its modals, and its own views for the
+ * connection flow's modals (jolly-roger's seams, `context/app.ts` there says
+ * what each is). None here: every modal is core's.
+ */
+export const APP_OVERLAYS: Component[] = [];
+export const CONNECTION_FLOW_VIEWS: ConnectionFlowViews = {};
 
 export function createAppContext(core: CoreServices): AppMembers {
 	const onchainState = createDuelState({
