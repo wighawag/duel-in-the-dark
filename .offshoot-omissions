@@ -86,6 +86,7 @@ web/test/lib/offline-node.test.ts
 # and the opener reads `#lib/offline-node.js`, which went above.
 web/src/lib/offline-world.ts
 web/test/lib/offline-world.test.ts
+web/test/lib/offline-world-websocket.test.ts
 web/e2e/tests/offline-demo.e2e.ts
 
 # JOLLY-ROGER'S BRANCH PAGES. A `README.<variant>.md` describes one branch of
