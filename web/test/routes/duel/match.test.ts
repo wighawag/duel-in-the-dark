@@ -20,7 +20,7 @@ import {
 	describe as describeEntry,
 	type HistoryEntry,
 } from '../../../src/routes/duel/lib/history';
-import {APP_SCRIPTS} from '../../lib/app-world';
+import {APP_SCRIPTS} from '#app-specific/test-world';
 
 // The /duel page's READ side against a real chain (an embedded world running
 // the app's deploy scripts): two players play a shot or a listen (whichever the
