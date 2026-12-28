@@ -109,7 +109,7 @@ try {
   b = await person(
     "phone",
     iphone
-      ? devices["iPhone 13"]
+      ? { timezoneId: "Europe/Paris", locale: "en-GB", ...devices["iPhone 13"] }
       : {
           timezoneId: "Europe/Paris",
           locale: "en-GB",
