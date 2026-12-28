@@ -8,13 +8,13 @@ import type {MatchSummary} from '#lib/duel/state.js';
 export type Window = MatchSummary['schedule']['windows'][number];
 
 const DAY = 86_400;
-/** The times offered inside a window, one every half hour. */
-const STEP = 1_800;
+/** The times offered inside a window, one every quarter of an hour. */
+const STEP = 900;
 /** A few days only: Safari forgets a site not opened for seven days, keys and all. */
 export const MAX_DAYS = 7;
 export const MAX_WINDOWS = 5;
 /** How long the link to a match for now works. */
-export const NOW_LASTS = 30 * 60;
+export const NOW_LASTS = 10 * 60;
 /** Between a time being picked and its block. */
 const SPARE = 60;
 

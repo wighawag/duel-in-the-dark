@@ -2,6 +2,7 @@ import {describe, it, expect} from 'vitest';
 import {ACTION, PHASE, type Hidden} from 'duel-in-the-dark-circuits/duel';
 import {
 	actionsFor,
+	comeLine,
 	pickModeFor,
 	queryOf,
 	resultLine,
@@ -9,6 +10,7 @@ import {
 	shipView,
 	statusLine,
 	turnLine,
+	waitLine,
 	NO_WINNER,
 } from '../../../src/routes/duel/lib/view';
 import {
@@ -17,6 +19,7 @@ import {
 	sightingOf,
 	type ActedEvent,
 } from '../../../src/routes/duel/lib/history';
+import {winToTake} from '../../../src/routes/duel/lib/news';
 import {isSecret} from '../../../src/routes/duel/lib/secrets';
 import type {MatchSummary} from '#lib/duel/state.js';
 
@@ -247,8 +250,76 @@ describe('an agreed match', () => {
 		expect([line(0, A), line(0, B), line(NO_WINNER, A)]).toEqual([
 			'They did not come',
 			'You did not come',
-			'Nobody came in time',
+			'Nobody was there in time',
 		]);
+	});
+
+	const late = START + 601;
+	const ended = START + 1201;
+
+	it('is won only by the one who came, for ten minutes', () => {
+		const m = agreed(NONE, '0x02');
+		expect(roleIn(m, B, START + 600).canTakeWin).toBe(false);
+		expect(roleIn(m, B, late)).toMatchObject({
+			canTakeWin: true,
+			canEnd: false,
+			secondsLeft: 599,
+		});
+		expect(roleIn(m, A, late)).toMatchObject({
+			canTakeWin: false,
+			canEnd: false,
+			timedOut: true,
+		});
+		expect(waitLine(m, roleIn(m, B, late), late)).toBe(
+			'9:59 left to take the win',
+		);
+		expect(waitLine(m, roleIn(m, A, late), late)).toBe(
+			'They can take the win for 9:59',
+		);
+		for (const who of [A, B, C])
+			expect(roleIn(m, who, ended)).toMatchObject({
+				canTakeWin: false,
+				canEnd: true,
+			});
+		expect(waitLine(m, roleIn(m, B, ended), ended)).toBe('Nobody wins');
+		// nobody hid: over at once
+		expect(roleIn(agreed(NONE, NONE), A, late).canEnd).toBe(true);
+	});
+
+	it('asks the same of two who hid early, until the first action', () => {
+		const m = match({schedule, deadline: START + 600});
+		expect(comeLine(m, roleIn(m, A, START))).toContain('Make your first move');
+		expect(comeLine(m, roleIn(m, B, START))).toContain('you win, but only if');
+		expect(roleIn(m, B, late).canTakeWin).toBe(true);
+		expect(roleIn(m, A, late)).toMatchObject({
+			canTakeWin: false,
+			canEnd: false,
+		});
+		expect(roleIn(m, A, ended).canEnd).toBe(true);
+		for (const begun of [
+			match({schedule, deadline: START + 600}, {last: ACTION.MOVE}),
+			match({schedule, deadline: START + 600}, {turn: 2}),
+			match({deadline: START + 600}),
+		]) {
+			expect(roleIn(begun, B, late)).toMatchObject({
+				canTakeWin: false,
+				canEnd: true,
+			});
+			expect(comeLine(begun, roleIn(begun, B, START))).toBeUndefined();
+		}
+	});
+
+	it('has the win taken wherever the page is, and tried again', () => {
+		const m = agreed(NONE, '0x02');
+		const other = {...match(), id: 2n, deadline: 10 * START};
+		expect(winToTake([other, m], B, START)).toBeUndefined();
+		expect(winToTake([other, m], A, late)).toBeUndefined();
+		const win = winToTake([other, m], B, late);
+		expect(win?.match).toBe(m);
+		expect(winToTake([m], B, late + 1)?.key).not.toBe(
+			winToTake([m], B, late + 21)?.key,
+		);
+		expect(winToTake([m], B, ended)).toBeUndefined();
 	});
 
 	it('runs out as a link for now does', () => {

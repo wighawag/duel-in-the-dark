@@ -55,25 +55,21 @@ describe('offering times', () => {
 describe('picking one', () => {
 	const from = local('2027-01-12T19:00');
 
-	it('offers each half hour of each day, none closer than the notice', () => {
+	it('offers each quarter of an hour of each day, none closer than the notice', () => {
 		const windows = [{from, length: HOUR, count: 2}];
 		const all = slotsOf(windows, 0, from - DAY);
 		expect(all.map((s) => s.at - from)).toEqual([
-			0,
-			1800,
-			3600,
-			DAY,
-			DAY + 1800,
-			DAY + 3600,
+			...[0, 900, 1800, 2700, 3600],
+			...[0, 900, 1800, 2700, 3600].map((t) => DAY + t),
 		]);
-		expect(byDay(all).map((d) => d.slots.length)).toEqual([3, 3]);
-		expect(slotsOf(windows, 2 * HOUR, from - 2 * HOUR)[0].at).toBe(from + 1800);
+		expect(byDay(all).map((d) => d.slots.length)).toEqual([5, 5]);
+		expect(slotsOf(windows, 2 * HOUR, from - 2 * HOUR)[0].at).toBe(from + 900);
 		expect(slotsOf(windows, 0, from + 3 * DAY)).toEqual([]);
 	});
 
 	it('offers a time two ranges share once', () => {
 		const w = {from, length: HOUR, count: 1};
-		expect(slotsOf([w, w], 0, 0).map((s) => s.window)).toEqual([0, 0, 0]);
+		expect(slotsOf([w, w], 0, 0).map((s) => s.window)).toEqual([0, 0, 0, 0, 0]);
 	});
 });
 

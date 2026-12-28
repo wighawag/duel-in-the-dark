@@ -84,6 +84,15 @@ async function offered(
 		claim: (who: `0x${string}`) => call('claimTimeout', [id], who),
 		balance: (who: `0x${string}`) =>
 			read('balanceOf', [who]) as Promise<bigint>,
+		/** over, won by nobody, and each stake back */
+		async drawn() {
+			const s = await this.match();
+			expect([s.status, s.winner]).toEqual([FINISHED, NO_WINNER]);
+			expect([await this.balance(a), await this.balance(b)]).toEqual([
+				STAKE,
+				STAKE,
+			]);
+		},
 		async state(): Promise<DuelState> {
 			const s = await read('getState', [id]);
 			return {...s, commitments: [...s.commitments], hits: [...s.hits]};
@@ -166,7 +175,7 @@ describe('an agreed start time', function () {
 		expect(Number((await m.match()).deadline)).toEqual(now + TURN);
 	});
 
-	it('is won by the one who came', async function () {
+	it('is won by the one who came, who has to take the win themselves', async function () {
 		const m = await offered();
 		const at = m.now + 5 * HOUR;
 		await m.accept(at);
@@ -175,10 +184,68 @@ describe('an agreed start time', function () {
 		await expect(m.claim(m.b)).toBeRejected();
 		await time.increaseTo(at + TURN + 1);
 		await expect(m.place(m.a, 5)).toBeRejected();
-		await m.claim(m.b);
+		await expect(m.claim(m.a)).toBeRejected();
+		await expect(m.claim(m.c)).toBeRejected();
+		// a browser's own key is the player too
+		await m.call('registerDelegate', [m.c, m.c], m.b);
+		await m.claim(m.c);
 		const s = await m.match();
 		expect([s.status, s.winner]).toEqual([FINISHED, 1]);
 		expect(await m.balance(m.b)).toEqual(2n * STAKE);
+	});
+
+	it('is won by nobody when the one in place does not take the win in time', async function () {
+		for (const by of ['a', 'b', 'c'] as const) {
+			const m = await offered();
+			const at = m.now + 5 * HOUR;
+			await m.accept(at);
+			await m.place(m.b, 7);
+			// the last moment it is theirs alone
+			await time.setNextBlockTimestamp(at + 2 * TURN);
+			await expect(m.claim(m.a)).toBeRejected();
+			await time.increaseTo(at + 2 * TURN + 1);
+			await m.claim(m[by]);
+			await m.drawn();
+		}
+	});
+
+	it('asks the same of two who hid early, until the first action', async function () {
+		const early = async () => {
+			const m = await offered();
+			const at = m.now + 5 * HOUR;
+			await m.accept(at);
+			await m.place(m.b, 7);
+			await m.place(m.a, 5);
+			const {turnSeat} = await m.match();
+			const [first, other] = turnSeat === 0 ? [m.a, m.b] : [m.b, m.a];
+			return {...m, at, first, other, otherSeat: 1 - turnSeat};
+		};
+		const won = await early();
+		await time.increaseTo(won.at + TURN - 5);
+		await expect(won.claim(won.other)).toBeRejected();
+		await time.increaseTo(won.at + TURN + 1);
+		await expect(won.claim(won.first)).toBeRejected();
+		await expect(won.claim(won.c)).toBeRejected();
+		await won.claim(won.other);
+		expect((await won.match()).winner).toEqual(won.otherSeat);
+
+		const nobody = await early();
+		await time.increaseTo(nobody.at + 2 * TURN + 1);
+		await nobody.claim(nobody.c);
+		await nobody.drawn();
+
+		// one action, or a turn passed, and it is a match like any other
+		const begun = await early();
+		await begun.move(begun.first, 6);
+		await time.increaseTo(begun.at + 3 * TURN);
+		await begun.claim(begun.c);
+		expect((await begun.match()).winner).toEqual(begun.otherSeat);
+
+		const passed = await early();
+		await passed.call('endTurn', [passed.id, passed.first], passed.first);
+		await time.increaseTo(passed.at + 3 * TURN);
+		await passed.claim(passed.c);
+		expect((await passed.match()).winner).toEqual(1 - passed.otherSeat);
 	});
 
 	it('is won by nobody when neither came, and the stakes go back', async function () {
@@ -187,12 +254,7 @@ describe('an agreed start time', function () {
 		await m.accept(at);
 		await time.increaseTo(at + TURN + 1);
 		await m.claim(m.c);
-		const s = await m.match();
-		expect([s.status, s.winner]).toEqual([FINISHED, NO_WINNER]);
-		expect([await m.balance(m.a), await m.balance(m.b)]).toEqual([
-			STAKE,
-			STAKE,
-		]);
+		await m.drawn();
 	});
 
 	it('is cancelled by either until the notice, even with one in place', async function () {
@@ -275,5 +337,11 @@ describe('a match for now', function () {
 		expect(Number(state.deadline)).toEqual(Number(await time.latest()) + TURN);
 		await time.increaseTo(Number(until) + 1);
 		await expect(join(late)).toBeRejected();
+		// with no agreed time, anyone ends it, however late, and somebody wins
+		await time.increaseTo(Number(state.deadline) + 3 * TURN);
+		await m.call('claimTimeout', [id], m.c);
+		expect((await m.read('getMatch', [id])).state.winner).toEqual(
+			1 - state.turnSeat,
+		);
 	});
 });

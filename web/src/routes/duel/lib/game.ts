@@ -53,7 +53,7 @@ export type DuelGame = {
 	history: Readable<HistoryEntry[]>;
 	/** how the watched match ended, once it has (its `MatchFinished` event) */
 	ending: Readable<Ending | undefined>;
-	/** which match `history` follows (undefined: none) */
+	/** which match `history` follows, and `view` keeps (undefined: none) */
 	watch(matchId: bigint | undefined): void;
 	/** The player's own hidden room in `match`, read from this browser's secrets. */
 	myRoom(match: MatchSummary, player: string | undefined): number | undefined;
@@ -278,7 +278,10 @@ export function createDuelGame(
 		activity,
 		history,
 		ending: history.ending,
-		watch: (matchId) => history.watch(matchId),
+		watch(matchId) {
+			history.watch(matchId);
+			view.follow(matchId);
+		},
 		myRoom(match, player) {
 			return mySecret(match, player)?.room;
 		},
@@ -434,9 +437,9 @@ export function createDuelGame(
 		},
 
 		claimTimeout(match) {
-			return run('Claim the timeout', async () => {
-				sending('Claim the timeout');
-				return sendAsSigner('Claim the timeout', () => ({
+			return run('End the match', async () => {
+				sending('End the match');
+				return sendAsSigner('End the match', () => ({
 					...contract(),
 					functionName: 'claimTimeout',
 					args: [match.id],

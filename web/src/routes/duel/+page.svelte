@@ -17,7 +17,7 @@
 	import Hud from './Hud.svelte';
 	import RoomPanel from './RoomPanel.svelte';
 	import {roomActions, type RoomActionId} from './lib/actions';
-	import {forcedStep, latestNews} from './lib/news';
+	import {forcedStep, latestNews, winToTake} from './lib/news';
 	import OfferForm from './OfferForm.svelte';
 	import TimePicker from './TimePicker.svelte';
 	import SameBrowser from './SameBrowser.svelte';
@@ -32,6 +32,7 @@
 	import {
 		ROOM_NAMES,
 		actionsFor,
+		comeLine,
 		isMyMove,
 		pickModeFor,
 		queryOf,
@@ -41,6 +42,7 @@
 		shipView,
 		statusLine,
 		turnLine,
+		waitLine,
 		type Intent,
 	} from './lib/view';
 	import {describe, sightingOf} from './lib/history';
@@ -128,6 +130,10 @@
 	);
 	let startsAt = $derived(selected?.schedule.startsAt ?? 0);
 	let news = $derived(latestNews($history, role?.seat));
+	let waiting = $derived(
+		selected && role ? waitLine(selected, role, now) : undefined,
+	);
+	let come = $derived(selected && role ? comeLine(selected, role) : undefined);
 	let headline = $derived(
 		selected && role ? statusLine(selected, role, mode) : '',
 	);
@@ -137,11 +143,14 @@
 	let forced = $derived(
 		selected && role ? forcedStep(selected, role, me) : undefined,
 	);
+	let win = $derived(guest ? winToTake(matches, player, now) : undefined);
 	let tried = '';
 	$effect(() => {
-		if (!guest || busy || !forced || forced.key === tried) return;
-		tried = forced.key;
-		doForced();
+		const key = win?.key ?? forced?.key;
+		if (!guest || busy || !key || key === tried) return;
+		tried = key;
+		if (win) game.claimTimeout(win.match);
+		else doForced();
 	});
 	function doForced() {
 		if (!selected || !forced) return;
@@ -266,13 +275,8 @@
 					<ActivityStatus line={status} />
 				{:else if selected.status === 'Finished'}
 					<p>{resultLine(selected, role, $ending)}</p>
-				{:else if selected.status === 'Agreed'}
-					<p data-testid="agreed">
-						{dayLabel(startsAt)}, {timeLabel(startsAt)}
-						{now < startsAt
-							? `· in ${countdown(startsAt - now)}`
-							: `· ${countdown(role.secondsLeft)} left to come`}
-					</p>
+				{:else if waiting}
+					<p data-testid="agreed">{waiting}</p>
 				{:else if news && !role.mustAnswer}
 					<p
 						data-testid="news"
@@ -316,6 +320,7 @@
 			<TimePicker
 				windows={selected.schedule.windows}
 				notice={selected.schedule.notice}
+				lateness={selected.turnDuration}
 				{now}
 				{busy}
 				price={guest ? '' : ` (${formatEther(selected.stake)} ETH)`}
@@ -386,29 +391,27 @@
 					{#if role.mustPlace}
 						{@render hide(() => hideIn(selected), '')}
 					{/if}
-					<p class="text-sm">
-						{role.placed.them
-							? 'They are hidden already.'
-							: 'They have not hidden yet.'}
-						Once you both have, you can play, even early.
-						{#if !role.timedOut}
-							Whoever has not hidden by {timeLabel(
-								startsAt + selected.turnDuration,
-							)} loses.
-						{/if}
-					</p>
-					<Button
-						variant="outline"
-						onclick={async () =>
-							(shared = await shareInvite(
-								inviteLink(location, selected.id),
-								navigator,
-								agreedMessage(startsAt),
-							))}
-						>{shared === 'copied'
-							? 'Message copied'
-							: 'Tell the other player'}</Button
-					>
+					{#if !role.timedOut}
+						<p class="text-sm">
+							{role.placed.them
+								? 'They are hidden already.'
+								: 'They have not hidden yet.'}
+							Once you both have, you can play, even early.
+						</p>
+						<p class="text-sm" data-testid="come">{come}</p>
+						<Button
+							variant="outline"
+							onclick={async () =>
+								(shared = await shareInvite(
+									inviteLink(location, selected.id),
+									navigator,
+									agreedMessage(startsAt),
+								))}
+							>{shared === 'copied'
+								? 'Message copied'
+								: 'Tell the other player'}</Button
+						>
+					{/if}
 					{#if role.canCancel}
 						<Button
 							variant="ghost"
@@ -418,7 +421,9 @@
 							{timeLabel(startsAt - selected.schedule.notice)})</Button
 						>
 					{/if}
-					<SameBrowser />
+					{#if !role.timedOut}<SameBrowser />{/if}
+				{:else if come}
+					<p class="text-sm" data-testid="come">{come}</p>
 				{/if}
 				{#if role.myTurn}
 					<Button
@@ -427,12 +432,19 @@
 						onclick={() => game.endTurn(selected)}>End turn</Button
 					>
 				{/if}
+				{#if role.canTakeWin && !busy}
+					<Button
+						size="lg"
+						class="h-12 text-base"
+						onclick={() => game.claimTimeout(selected)}>Take the win</Button
+					>
+				{/if}
 				{#if forced && !busy}
 					<Button size="lg" class="h-12 text-base" onclick={doForced}
 						>Continue</Button
 					>
 				{/if}
-				{#if role.timedOut}
+				{#if role.canEnd}
 					<Button disabled={busy} onclick={() => game.claimTimeout(selected)}
 						>End the match</Button
 					>

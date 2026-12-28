@@ -1,4 +1,4 @@
-import {derived, readable, type Readable} from 'svelte/store';
+import {derived, get, readable, type Readable} from 'svelte/store';
 import type {PublicClient} from 'viem';
 import type {TypedDeployments} from '#lib/deployments-store.js';
 import type {Account} from '#lib/core/connection/types.js';
@@ -24,7 +24,11 @@ export const STATUS = [
 ] as const;
 export type MatchStatus = (typeof STATUS)[number];
 
-/** How many of the latest matches are read. */
+/**
+ * How many of the latest matches are read. The connected player's own (as many
+ * of them) and the one being looked at (`follow`) are read however old: a time
+ * agreed days ahead must not go out of sight because others play.
+ */
 const RECENT = 20;
 
 /** The public duel state, as the circuits and `Duel.getState` have it. */
@@ -75,7 +79,10 @@ export type GameView = {
 	matches: MatchSummary[];
 };
 
-export type DuelStateStore = PollingStore<GameView>;
+export type DuelStateStore = PollingStore<GameView> & {
+	/** Reads this match too, whatever its age, until another is followed. */
+	follow(matchId: bigint | undefined): void;
+};
 
 export function createDuelState(params: {
 	publicClient: PublicClient;
@@ -95,17 +102,52 @@ export function createDuelState(params: {
 	// little however many there have been
 	const over = new Map<string, MatchSummary>();
 
-	return createPollingStore<GameView, {account: Account} | undefined>(
+	let followed: bigint | undefined;
+
+	/** The matches a player has a seat in, asked once: later ones are recent. */
+	const own = new Map<string, Promise<bigint[]>>();
+	function matchesOf(player: `0x${string}`): Promise<bigint[]> {
+		const c = deployments.get().contracts.Duel;
+		const key = `${c.address}:${player}`;
+		let found = own.get(key);
+		if (!found) {
+			found = publicClient
+				.getContractEvents({
+					address: c.address,
+					abi: c.abi,
+					eventName: 'MatchJoined',
+					args: {player},
+					fromBlock: BigInt((c as {startBlock?: number}).startBlock ?? 0),
+				})
+				.then((logs) =>
+					logs
+						.map((l) => l.args.matchId)
+						.filter((id) => id !== undefined)
+						.slice(-RECENT),
+				);
+			own.set(key, found);
+			// a failure is that fetch's, and the next one asks again
+			found.catch(() => own.delete(key));
+		}
+		return found;
+	}
+
+	const store = createPollingStore<GameView, {account: Account} | undefined>(
 		async (current) => {
 			const c = deployments.get().contracts.Duel;
 			const player = current?.account;
-			const [last, maxTurns, turnDuration] = await Promise.all([
+			const [mine, last, maxTurns, turnDuration] = await Promise.all([
+				player ? matchesOf(player) : [],
 				publicClient.readContract({...c, functionName: 'lastMatchId'}),
 				publicClient.readContract({...c, functionName: 'maxTurns'}),
 				publicClient.readContract({...c, functionName: 'turnDuration'}),
 			]);
-			const ids: bigint[] = [];
-			for (let id = last; id > 0n && ids.length < RECENT; id--) ids.push(id);
+			const wanted = new Set(mine);
+			for (let id = last; id > 0n && id > last - BigInt(RECENT); id--)
+				wanted.add(id);
+			if (followed !== undefined && followed <= last) wanted.add(followed);
+			// the latest first
+			const ids = [...wanted].sort((a, b) => (a < b ? 1 : -1));
 			const matches = await Promise.all(
 				ids.map(async (id) => {
 					const known = over.get(`${c.address}:${id}`);
@@ -177,4 +219,18 @@ export function createDuelState(params: {
 			},
 		},
 	);
+	return {
+		...store,
+		follow(matchId) {
+			if (matchId === followed) return;
+			followed = matchId;
+			const $view = get(store);
+			if (
+				matchId !== undefined &&
+				$view.step === 'Loaded' &&
+				!$view.matches.some((m) => m.id === matchId)
+			)
+				void store.update();
+		},
+	};
 }

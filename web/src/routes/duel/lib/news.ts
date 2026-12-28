@@ -6,7 +6,7 @@ import {
 	type Room,
 } from 'duel-in-the-dark-circuits/duel';
 import type {MatchSummary} from '#lib/duel/state.js';
-import {pickModeFor, type MatchRole} from './view';
+import {pickModeFor, roleIn, type MatchRole} from './view';
 import {describe, type HistoryEntry} from './history';
 
 export type News = {tone: 'good' | 'bad' | 'plain'; text: string};
@@ -80,4 +80,22 @@ export function forcedStep(
 		kind,
 		key: [match.id, b.turn, b.phase, b.ap, b.last, ...b.commitments].join(),
 	};
+}
+
+/**
+ * A match, open on the page or not, whose other player did not come: the win is
+ * lost if it is not taken in time. The `key` changes every 20 seconds, to try
+ * again: the chain's clock may be a little behind this one.
+ */
+export function winToTake(
+	matches: readonly MatchSummary[],
+	player: string | undefined,
+	nowSeconds: number,
+): {match: MatchSummary; key: string} | undefined {
+	for (const match of matches) {
+		const {canTakeWin, secondsLeft} = roleIn(match, player, nowSeconds);
+		if (canTakeWin)
+			return {match, key: `${match.id},win,${Math.floor(secondsLeft / 20)}`};
+	}
+	return undefined;
 }

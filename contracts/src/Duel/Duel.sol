@@ -281,6 +281,11 @@ contract Duel is ScheduledMatches, Proxied {
         return b.phase == PLAY && !chargeDue;
     }
 
+    /// @notice Every action leaves its name in `last`, and none is named 0.
+    function _hasBegun(uint256 matchId) internal view override returns (bool) {
+        return _boards[matchId].last != 0;
+    }
+
     function _turnLimit(uint256) internal view override returns (uint24) {
         return maxTurns;
     }

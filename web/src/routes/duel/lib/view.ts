@@ -24,6 +24,7 @@ import {
 } from 'duel-in-the-dark-circuits/duel';
 import type {MatchSummary} from '#lib/duel/state.js';
 import type {Ending} from './history';
+import {countdown, dayLabel, timeLabel} from './schedule';
 
 /**
  * Everything the page asks about one match from one player's point of view,
@@ -54,8 +55,14 @@ export type MatchRole = {
 	mustAnswer: boolean;
 	/** waiting on the opponent to answer this player's query */
 	waitingForAnswer: boolean;
-	/** the deadline passed: anyone may end the match (the waited-for side loses) */
+	/** the deadline passed: whoever was waited for can do nothing any more */
 	timedOut: boolean;
+	/** the match can be ended by anyone (the waited-for side loses, or nobody does) */
+	canEnd: boolean;
+	/** the other did not come at the agreed time: this player, being here, wins */
+	canTakeWin: boolean;
+	/** the time to do so is running, for one player or the other */
+	winOpen: boolean;
 	won: boolean;
 	lost: boolean;
 	/** finished with no winner (equal hits at the turn limit): stakes refunded */
@@ -90,8 +97,16 @@ export function roleIn(
 	// a place not taken in time ends an agreed match as a turn not taken does
 	const due = agreed ? startsAt + match.turnDuration : match.deadline;
 	const timedOut = (active || agreed) && nowSeconds > due;
-	const expired = open && joinBefore !== 0 && nowSeconds > joinBefore;
+	// who wins if the other does not come (see ScheduledMatches), and until when
 	const hidden = match.seats.map((s) => !/^0x0+$/.test(s.commitment));
+	const came = agreed
+		? hidden.indexOf(true)
+		: awaitsFirstMove(match)
+			? 1 - b.actor
+			: -1;
+	const winOpen =
+		timedOut && came >= 0 && nowSeconds <= due + match.turnDuration;
+	const expired = open && joinBefore !== 0 && nowSeconds > joinBefore;
 	const live = active && !timedOut;
 	const actorIsMe = mine !== undefined && mine === b.actor;
 	const responderIsMe = mine !== undefined && mine !== b.actor;
@@ -117,6 +132,9 @@ export function roleIn(
 		mustAnswer: live && responderIsMe && isQuery(b.phase),
 		waitingForAnswer: active && actorIsMe && isQuery(b.phase),
 		timedOut,
+		canEnd: timedOut && !winOpen,
+		canTakeWin: winOpen && mine === came,
+		winOpen,
 		won: match.status === 'Finished' && mine === match.winner,
 		lost:
 			match.status === 'Finished' &&
@@ -124,13 +142,66 @@ export function roleIn(
 			mine !== undefined &&
 			mine !== match.winner,
 		drawn,
-		secondsLeft: Math.max(0, due - nowSeconds),
+		secondsLeft: Math.max(
+			0,
+			due + (winOpen ? match.turnDuration : 0) - nowSeconds,
+		),
 		myHits: mine === undefined ? 0 : b.hits[mine],
 		theirHits: mine === undefined ? 0 : b.hits[1 - mine],
 		...(shotPending
 			? {shot: {from: b.argA, into: b.argB, byMe: actorIsMe}}
 			: {}),
 	};
+}
+
+/** A match whose time was agreed, both hidden, and nothing done in it yet. */
+export function awaitsFirstMove(match: MatchSummary): boolean {
+	const {turn, last} = match.board;
+	return (
+		match.status === 'Active' &&
+		match.schedule.startsAt !== 0 &&
+		turn === 1 &&
+		last === 0
+	);
+}
+
+/** Under the headline while an agreed match has not begun: how long is left. */
+export function waitLine(
+	match: MatchSummary,
+	role: MatchRole,
+	nowSeconds: number,
+): string | undefined {
+	const {startsAt} = match.schedule;
+	const left = countdown(role.secondsLeft);
+	if (role.canTakeWin) return `${left} left to take the win`;
+	if (role.winOpen) return `They can take the win for ${left}`;
+	if (match.status !== 'Agreed')
+		return awaitsFirstMove(match) && role.canEnd ? 'Nobody wins' : undefined;
+	if (role.canEnd) return 'Nobody wins';
+	return `${dayLabel(startsAt)}, ${timeLabel(startsAt)} · ${
+		nowSeconds < startsAt
+			? `in ${countdown(startsAt - nowSeconds)}`
+			: `${left} left to come`
+	}`;
+}
+
+/** What not coming at the agreed time means, for a player, before it happens. */
+export function comeLine(
+	match: MatchSummary,
+	role: MatchRole,
+): string | undefined {
+	if (role.seat === undefined || role.timedOut) return undefined;
+	const {startsAt} = match.schedule;
+	const first = awaitsFirstMove(match);
+	if (!first && match.status !== 'Agreed') return undefined;
+	const due = first ? match.deadline : startsAt + match.turnDuration;
+	const by = timeLabel(due);
+	const until = timeLabel(due + match.turnDuration);
+	if (!first)
+		return `Be here at ${timeLabel(startsAt)}, even if you hide early. If they are missing at ${by}, you win, but only if you are here before ${until}. The same goes for them.`;
+	return role.seat === match.board.actor
+		? `Make your first move by ${by}, or they can take the win.`
+		: `If they have not moved by ${by}, you win, but only if you are here before ${until}.`;
 }
 
 export {LIVES, ROOM_NAMES};
@@ -140,6 +211,7 @@ export function isMyMove(role: MatchRole): boolean {
 	return (
 		role.myTurn ||
 		role.mustPlace ||
+		role.canTakeWin ||
 		role.mustAnswer ||
 		role.mustMoveAfterShot ||
 		role.mustFireCharge
@@ -190,9 +262,13 @@ export function resultLine(
 		return role.drawn ? '' : `Player ${match.winner + 1} won`;
 	if (role.drawn)
 		return ending?.byTimeout
-			? 'Nobody came in time'
+			? 'Nobody was there in time'
 			: 'Equal hits at the turn limit';
-	if (ending?.byTimeout && b.turn === 0)
+	const begun =
+		b.turn > 1 ||
+		b.last !== 0 ||
+		(b.turn === 1 && match.schedule.startsAt === 0);
+	if (ending?.byTimeout && !begun)
 		return role.won ? 'They did not come' : 'You did not come';
 	if (ending?.byTimeout)
 		return role.won ? 'They ran out of time' : 'You ran out of time';
@@ -493,6 +569,7 @@ export function statusLine(
 				: role.drawn
 					? 'A tie'
 					: 'Match over';
+	if (role.canTakeWin) return 'They did not come';
 	if (role.timedOut) return 'Time is up';
 	if (match.status === 'Agreed') {
 		if (role.mustPlace) return 'Choose where to hide';

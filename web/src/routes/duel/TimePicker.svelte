@@ -13,6 +13,7 @@
 	let {
 		windows,
 		notice,
+		lateness,
 		now,
 		busy,
 		price,
@@ -20,6 +21,8 @@
 	}: {
 		windows: readonly Window[];
 		notice: number;
+		/** how long after the time a player may still come, in seconds */
+		lateness: number;
 		now: number;
 		busy: boolean;
 		price: string;
@@ -39,7 +42,12 @@
 	{#each days as d (d.day)}
 		<div class="flex flex-col gap-2 rounded-lg border p-3">
 			<h2 class="font-semibold">{d.day}</h2>
-			<div class="grid grid-cols-4 gap-2">
+			<!-- "09:00 PM" is too wide for four on a small phone -->
+			<div
+				class="grid gap-2 {timeLabel(d.slots[0].at).length > 5
+					? 'grid-cols-3'
+					: 'grid-cols-4'}"
+			>
 				{#each d.slots as s (s.at)}
 					<button
 						class="rounded py-2 text-center {s.at === at
@@ -63,7 +71,10 @@
 				<p class="text-sm">
 					You can cancel until {dayLabel(picked.at - notice)}
 					{timeLabel(picked.at - notice)}. After that,
-					<strong>whoever does not come loses</strong>.
+					<strong
+						>if only one of you is here by {timeLabel(picked.at + lateness)},
+						that one wins</strong
+					>. If nobody is, nobody wins.
 				</p>
 			{/if}
 			<Button

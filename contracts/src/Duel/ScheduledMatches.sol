@@ -15,9 +15,14 @@ import {ZKMatches} from "../zk-game/ZKMatches.sol";
 ///
 /// THE CLOCK starts at the agreed time at the earliest ({_clockFrom}): two
 /// players who are both there may play before it, and nobody can be made to.
-/// Whoever has not taken their place `turnDuration` after it loses to the one
-/// who has; if neither has, nobody wins and both stakes go back
-/// ({claimTimeout}). From there on the usual deadlines say who is missing.
+/// From the first action on, the usual deadlines say who is missing.
+///
+/// WHO DOES NOT COME. Taking a place early is not being there at the agreed
+/// time, so nobody wins by it alone. When a player is missing `turnDuration`
+/// after that time (their place is not taken, or the first turn is theirs and
+/// nothing was done in it), the other has `turnDuration` more to take the win,
+/// and has to do it themselves. If they do not, or if neither place was taken,
+/// nobody wins and both stakes go back ({claimTimeout}).
 ///
 /// CANCELLING is open to both players until `notice` seconds before the agreed
 /// time, and only until both are in place: nothing has been shown by then, so
@@ -223,24 +228,43 @@ abstract contract ScheduledMatches is ZKMatches {
     }
 
     /// @inheritdoc ZKMatches
-    /// @dev An agreed match whose places are not both taken in time ends too:
-    ///      for the player who took theirs, or for nobody.
+    /// @dev Until the first action of a match whose time was agreed, only the
+    ///      player who came (or their delegate) can take the win, for
+    ///      `turnDuration`. After that anyone can end it, for nobody.
     function claimTimeout(uint256 matchId) external override {
         Match storage m = _matches[matchId];
-        if (m.status != Status.Agreed) {
+        uint64 until;
+        uint8 winner;
+        if (m.status == Status.Agreed) {
+            until = _placesUntil(matchId);
+            winner =
+                _seats[matchId][0].commitment != 0
+                    ? 0
+                    : _seats[matchId][1].commitment != 0
+                        ? 1
+                        : NO_WINNER;
+        } else if (
+            m.status == Status.Active &&
+            m.turn == 1 &&
+            _schedule(matchId).startsAt != 0 &&
+            !_hasBegun(matchId)
+        ) {
+            until = m.deadline;
+            winner = _otherSeat(m.turnSeat);
+        } else {
             _claimTurnTimeout(matchId);
             return;
         }
-        uint64 until = _placesUntil(matchId);
         if (block.timestamp <= until) {
             revert DeadlineNotPassed(until);
         }
-        uint8 winner =
-            _seats[matchId][0].commitment != 0
-                ? 0
-                : _seats[matchId][1].commitment != 0
-                    ? 1
-                    : NO_WINNER;
+        if (winner != NO_WINNER) {
+            if (block.timestamp > until + turnDuration) {
+                winner = NO_WINNER;
+            } else {
+                _requireAccountForSender(_seats[matchId][winner].player);
+            }
+        }
         _finish(matchId, winner, true);
     }
 
@@ -257,6 +281,9 @@ abstract contract ScheduledMatches is ZKMatches {
     // ------------------------------------------------------------------------
     // HOOKS
     // ------------------------------------------------------------------------
+
+    /// @notice Whether any action was taken in `matchId`, in its first turn.
+    function _hasBegun(uint256 matchId) internal view virtual returns (bool);
 
     /// @notice An offer is accepted, not joined; and an open match may have
     ///         run out.
