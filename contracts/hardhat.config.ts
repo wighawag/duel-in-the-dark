@@ -76,6 +76,14 @@ const config: HardhatUserConfig = {
 				addNetworksFromEnv(
 					// and you can add in your specific network here
 					{
+						// Etherplay's own chain, whose money is worth nothing. Its key
+						// comes from outside the repo: scripts/playnet.mjs
+						playnet: {
+							type: 'http',
+							chainType: 'l1',
+							url: 'https://playnet.etherplay.io',
+							accounts: process.env.FUND_KEY ? [process.env.FUND_KEY] : [],
+						},
 						default: {
 							type: 'edr-simulated',
 							chainType: 'l1',

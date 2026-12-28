@@ -60,3 +60,4 @@ web/e2e/routes.ts                          `MAIN_PAGE` is the duel and its contr
 web/e2e/tests/faucet.e2e.ts                the first thing a player pays for here is a duel's stake, in a room of the ship
 web/test/lib/app-world.ts                  the world deploys the verifiers and Duel
 web/test/routes/zk/inRange.test.ts         the contracts package under this repo's name
+web/.env                                   the default of PUBLIC_GUEST_FAUCET_API (guest play, routes/duel/lib/guest.ts): SvelteKit refuses a build that lacks a declared variable

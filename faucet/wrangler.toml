@@ -1,0 +1,25 @@
+name = "duel-in-the-dark-faucet"
+main = "src/worker.ts"
+compatibility_date = "2025-06-01"
+compatibility_flags = ["nodejs_compat"]
+
+[observability]
+enabled = true
+
+[vars]
+# playnet only: never a chain whose money is worth something
+CHAIN_7529638 = "20000000000000000:https://playnet.etherplay.io"
+DISABLE_CAPTCHA = "true"
+# the game's own page, and a build of it on this machine
+CORS_ORIGINS = "https://duel.etherplay.io,https://duel-etherplay-io.pages.dev,http://localhost:4173"
+# Once a day for an address. From one IP every 2 seconds, as two players may share
+# a house (the page asks again after 4). It gives no more than its key holds.
+CLAIM_COOLDOWN_SECONDS = "86400"
+IP_COOLDOWN_SECONDS = "2"
+
+# FAUCET_PRIVATE_KEY is a secret: `node scripts/playnet.mjs faucet`
+
+[[d1_databases]]
+binding = "DB"
+database_name = "duel-in-the-dark-faucet"
+database_id = "33f7af74-7cef-4fc4-af1d-e1de2d2e9ba6"

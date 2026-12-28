@@ -1,0 +1,198 @@
+import {get, writable, type Readable} from 'svelte/store';
+import type {Context} from '#lib/context/types.js';
+import {claimViaApi} from '#lib/core/ui/faucet/faucet-actions.js';
+import {isRegistered} from '#lib/onchain/delegation.js';
+import {submitRegistration} from '#lib/ui/delegation/register-delegate.js';
+import {registrationRequest} from '#lib/ui/delegation/registration.js';
+
+/**
+ * PLAYING WITHOUT A WALLET, on a chain whose money is worth nothing.
+ *
+ * A player's first action needs an account, gas, and this browser's signer
+ * allowed to act for the account. Where money is real each is the player's
+ * decision, and the app asks. Here there is nothing to decide, so `ensure` does
+ * all three in silence: it signs in with the burner wallet (a key kept in this
+ * browser, which never prompts), asks a faucet without a captcha for gas, and
+ * registers the signer from the account itself, forwarding it half of the gas.
+ *
+ * ONLY WHERE THE BUILD SAYS SO, by naming that faucet (PUBLIC_GUEST_FAUCET_API).
+ */
+export type GuestStep = 'idle' | 'account' | 'funding' | 'authorising';
+
+export type Guest = Readable<GuestStep> & {
+	/** Makes this browser able to play; at once when it already is. */
+	ensure(): Promise<void>;
+};
+
+export type GuestDeps = Pick<
+	Context,
+	| 'connection'
+	| 'signInChoice'
+	| 'accountExecutor'
+	| 'signerExecutor'
+	| 'accountBalance'
+	| 'signerBalance'
+	| 'delegation'
+	| 'deployments'
+	| 'publicClient'
+>;
+
+/** Said to the player as it is. */
+export class GuestError extends Error {
+	override name = 'GuestError';
+}
+
+/** The gas a player should hold: this many proven actions, at twice today's price. */
+const ACTIONS = 20n;
+const GAS_PER_ACTION = 4_000_000n;
+
+const BURNER_RDNS = 'app.etherplay.burner-wallet';
+
+type Announced = {
+	info: {name: string; rdns: string};
+	provider: {
+		request(args: {method: string}): Promise<unknown>;
+	};
+};
+
+export type GuestWallet = {name: string; address: `0x${string}`};
+
+/** The burner wallet's name and first account, asked over EIP-6963. */
+export async function findBurner(target: Window): Promise<GuestWallet> {
+	let found: Announced | undefined;
+	const listen = (event: Event) => {
+		const {detail} = event as CustomEvent<Announced>;
+		if (detail?.info?.rdns === BURNER_RDNS) found ??= detail;
+	};
+	target.addEventListener('eip6963:announceProvider', listen);
+	target.dispatchEvent(new Event('eip6963:requestProvider'));
+	target.removeEventListener('eip6963:announceProvider', listen);
+	if (!found) throw new GuestError('This page cannot make an account for you.');
+	const accounts = (await found.provider.request({
+		method: 'eth_requestAccounts',
+	})) as `0x${string}`[];
+	// Naming the account keeps the connection from offering a choice of ten.
+	return {name: found.info.name, address: accounts[0]};
+}
+
+export function createGuest(params: {
+	deps: GuestDeps;
+	/** The faucet's API, resolved for this page. */
+	faucetApi: string;
+	findWallet?: () => Promise<GuestWallet>;
+	claim?: typeof claimViaApi;
+	/** before asking again a faucet that said no: it serves an address at a time */
+	wait?: () => Promise<void>;
+}): Guest {
+	const {deps, faucetApi, claim = claimViaApi} = params;
+	const findWallet = params.findWallet ?? (() => findBurner(window));
+	const wait =
+		params.wait ??
+		(() => new Promise<void>((resolve) => setTimeout(resolve, 4_000)));
+	const {subscribe, set} = writable<GuestStep>('idle');
+
+	async function signIn() {
+		const {connection} = deps;
+		if (get(connection).step === 'SignedIn') return;
+		set('account');
+		// kept, so that a reload in the middle of a match goes on with it
+		deps.signInChoice?.set('wallet', true);
+		const {name, address} = await findWallet();
+		const connect = connection.ensureConnected as (
+			step: 'SignedIn',
+			mechanism: {type: 'wallet'; name: string; address: `0x${string}`},
+			options: {requestSignatureRightAway: boolean},
+		) => Promise<unknown>;
+		await connect(
+			'SignedIn',
+			{type: 'wallet', name, address},
+			{requestSignatureRightAway: true},
+		);
+	}
+
+	async function prepare() {
+		await signIn();
+		const account = get(deps.accountExecutor);
+		const signer = get(deps.signerExecutor);
+		if (account.status !== 'ready' || signer.status !== 'ready')
+			throw new GuestError('Your account is not ready. Try again.');
+
+		const {publicClient, delegation} = deps;
+		const balanceOf = (address: `0x${string}`) =>
+			publicClient.getBalance({address});
+		const [price, held, signerHeld] = await Promise.all([
+			publicClient.getGasPrice(),
+			balanceOf(account.address),
+			balanceOf(signer.address),
+			delegation.update(),
+		]);
+		const enough = 2n * (price > 0n ? price : 1n) * GAS_PER_ACTION * ACTIONS;
+
+		if (held < enough) {
+			set('funding');
+			const ask = () =>
+				claim({
+					publicClient,
+					apiBase: faucetApi,
+					address: account.address,
+					chainId: get(deps.deployments).chain.id,
+				});
+			try {
+				await ask().catch(async (error) => {
+					console.warn('guest: the faucet is asked again in a moment', error);
+					await wait();
+					return ask();
+				});
+			} catch (error) {
+				console.error('guest: the faucet gave nothing', error);
+				throw new GuestError(
+					'Your account could not be made ready. Try again in a moment.',
+				);
+			}
+		}
+
+		if (!isRegistered(get(delegation)) || signerHeld < enough) {
+			set('authorising');
+			const result = await submitRegistration({
+				registry: delegation.registry,
+				client: account.client,
+				publicClient,
+				account: account.account,
+				request: registrationRequest({
+					owner: account.address,
+					delegate: signer.address,
+					value: (await balanceOf(account.address)) / 2n,
+				}),
+			});
+			if (result.status !== 'registered')
+				throw new GuestError(
+					'This browser could not be made ready to play. Try again.',
+				);
+		}
+		// what is checked before a send reads these stores, not the chain
+		await Promise.all([
+			delegation.update(),
+			deps.accountBalance.update(),
+			deps.signerBalance.update(),
+		]);
+	}
+
+	let running: Promise<void> | undefined;
+	let ready = false;
+	return {
+		subscribe,
+		ensure() {
+			if (ready && get(deps.connection).step === 'SignedIn')
+				return Promise.resolve();
+			running ??= prepare()
+				.then(() => {
+					ready = true;
+				})
+				.finally(() => {
+					running = undefined;
+					set('idle');
+				});
+			return running;
+		},
+	};
+}

@@ -18,6 +18,8 @@ export const config = {
 		},
 		admin: {
 			default: 1,
+			// one key deploys there, and the money is worth nothing
+			playnet: 0,
 		},
 	},
 	environments: {
@@ -26,6 +28,9 @@ export const config = {
 			overrides: {
 				autoMine: true,
 			},
+		},
+		playnet: {
+			chain: 7529638,
 		},
 	},
 	// Chain properties are exported with the deployments and read by the web app
@@ -61,6 +66,28 @@ export const config = {
 	// with `properties` like 31337's once its gas price is known (the export
 	// keeps them).
 	chains: {
+		// Etherplay's own chain, whose money is worth nothing: a block when there
+		// is something to put in it, and a base fee of a few wei.
+		7529638: {
+			info: {
+				id: 7529638,
+				name: 'playnet',
+				nativeCurrency: {name: 'Ether', symbol: 'ETH', decimals: 18},
+				rpcUrls: {default: {http: ['https://playnet.etherplay.io']}},
+				blockExplorers: {
+					default: {
+						name: 'playnet explorer',
+						url: 'https://explorer.playnet.etherplay.io',
+					},
+				},
+				testnet: true,
+			},
+			properties: {
+				expectedWorstGasPrice: '1000000',
+				creditsGasMultiplier: 4000000,
+				creditsPerTopUp: 50,
+			},
+		},
 		// One credit is one PROVEN action: the UltraHonk verifier costs 3.5 to 4
 		// million gas (README.zk-game.md), measured at ~3.8M on the dev chain.
 		// Without this a top-up falls back to DEFAULT_TOP_UP_CEILING (0.01 ETH),

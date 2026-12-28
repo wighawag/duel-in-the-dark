@@ -24,6 +24,7 @@
 		sealed: 'fill-cyan-800',
 		idle: 'fill-zinc-700',
 	};
+	const DARK: RoomKind[] = ['idle', 'trap', 'charged', 'sealed', 'shotAt'];
 </script>
 
 <svg
@@ -54,11 +55,14 @@
 				x={shape.label[0]}
 				y={shape.label[1] - 20}
 				text-anchor="middle"
-				class="pointer-events-none fill-black font-semibold"
-				font-size="34"
+				class="pointer-events-none font-semibold {!r.selected &&
+				DARK.includes(r.kind)
+					? 'fill-white'
+					: 'fill-black'}"
+				font-size={r.name.includes('Observation') ? 48 : 62}
 			>
 				{#each r.name.split(' ') as word, i (i)}
-					<tspan x={shape.label[0]} dy={i === 0 ? 0 : 38}>{word}</tspan>
+					<tspan x={shape.label[0]} dy={i === 0 ? 0 : 60}>{word}</tspan>
 				{/each}
 			</text>
 		</g>

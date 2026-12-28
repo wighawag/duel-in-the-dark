@@ -1,4 +1,4 @@
-import {writable, type Readable} from 'svelte/store';
+import {get, writable, type Readable} from 'svelte/store';
 import type {Context} from '#lib/context/types.js';
 import type {DuelStateStore, MatchSummary} from '#lib/duel/state.js';
 import {getZK, getCircuits} from '#lib/zk/index.js';
@@ -36,7 +36,10 @@ export type {MatchStatus, MatchSummary, GameView} from '#lib/duel/state.js';
 
 export type Activity =
 	| {step: 'idle'}
-	| {step: 'proving' | 'sending'; action: string}
+	| {
+			step: 'preparing' | 'proving' | 'sending' | 'confirming';
+			action: string;
+	  }
 	| {step: 'done'; action: string; result: SendResult}
 	| {step: 'failed'; action: string; message: string};
 
@@ -57,7 +60,8 @@ export type DuelGame = {
 		match: MatchSummary,
 		player: string | undefined,
 	): DuelSecret | undefined;
-	create(room: number, stake: bigint): Promise<void>;
+	/** resolves to the new match, once it is on the chain */
+	create(room: number, stake: bigint): Promise<bigint | undefined>;
 	join(match: MatchSummary, room: number): Promise<void>;
 	/** a move during play, or the free move after a shot */
 	move(match: MatchSummary, to: number): Promise<void>;
@@ -91,6 +95,8 @@ export function createDuelGame(
 	options: {
 		/** where secrets are kept; the browser's localStorage unless a test says otherwise */
 		storage?: Pick<Storage, 'getItem' | 'setItem'>;
+		/** what comes before any action: a guest is made ready (see ./guest) */
+		prepare?: () => Promise<void>;
 	} = {},
 ): DuelGame {
 	const contract = () => context.deployments.get().contracts.Duel;
@@ -164,19 +170,52 @@ export function createDuelGame(
 		return seat;
 	}
 
-	/** Run one action: prove (optional), send, report, refresh. */
+	/**
+	 * Waits for `hash` to be in a block and for the view to show it, so that the
+	 * page never offers an action on a board that has already changed. False
+	 * when that took too long: it is still on its way.
+	 */
+	async function confirmed(hash: `0x${string}`): Promise<boolean> {
+		let receipt;
+		try {
+			receipt = await context.publicClient.waitForTransactionReceipt({
+				hash,
+				pollingInterval: 1_000,
+				timeout: 60_000,
+			});
+		} catch {
+			return false;
+		}
+		if (receipt.status === 'reverted')
+			throw new Error('The game refused it. Look at the match and try again.');
+		await view.update();
+		return true;
+	}
+
+	/** Run one action: prove (optional), send, wait for it, report. */
 	async function run(
 		action: string,
 		steps: (player: `0x${string}`) => Promise<SendResult>,
 	) {
-		activity.set({step: 'proving', action});
 		try {
+			if (options.prepare) {
+				activity.set({step: 'preparing', action});
+				await options.prepare();
+			}
+			activity.set({step: 'proving', action});
 			const player = await currentPlayer(context);
 			if (!player) {
 				activity.set({step: 'idle'});
 				return;
 			}
 			const result = await steps(player);
+			if (result.status === 'submitted') {
+				activity.set({step: 'confirming', action});
+				if (await confirmed(result.hash)) {
+					activity.set({step: 'idle'});
+					return;
+				}
+			}
 			activity.set({step: 'done', action, result});
 		} catch (error) {
 			activity.set({
@@ -238,10 +277,12 @@ export function createDuelGame(
 		},
 		mySecret,
 
-		create(room, stake) {
-			return run('Create a match', async (player) => {
+		async create(room, stake) {
+			let mine: string | undefined;
+			await run('Create a match', async (player) => {
 				const {secret, proof} = await (await prover()).start(room);
 				secretsFor(player).put(secret);
+				mine = secret.commitment;
 				sending('Create a match');
 				return sendFromAccount((p) => ({
 					...contract(),
@@ -250,6 +291,10 @@ export function createDuelGame(
 					value: stake,
 				}));
 			});
+			const $view = get(view);
+			return $view.step === 'Loaded'
+				? $view.matches.find((m) => m.seats[0]?.commitment === mine)?.id
+				: undefined;
 		},
 
 		join(match, room) {

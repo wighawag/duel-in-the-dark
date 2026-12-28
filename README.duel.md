@@ -59,6 +59,15 @@ The contract takes every action through one function, `act(matchId, player, circ
 
 `pnpm i`, then `pnpm start` (see below), and open `/duel/`. Changing a circuit needs `nix develop` (see README.zk-game.md).
 
+## The playtest, online
+
+`duel.etherplay.io` is this game on playnet, Etherplay's own chain (7529638), whose money is worth nothing. Players are guests: no wallet, no stake, and nothing to approve (`web/src/routes/duel/lib/guest.ts`, turned on by `PUBLIC_GUEST_FAUCET_API` in `web/.env.playnet`). Whoever creates a match gets a link that opens it for the other player.
+
+- **The page**: Cloudflare Pages builds the `playtest` branch (`sites.json`, made with [cf-sites](https://github.com/wighawag/cf-sites)), so a push to that branch publishes it.
+- **The contracts**: `node scripts/playnet.mjs contracts`, then commit `contracts/deployments/playnet`, which the build reads.
+- **The players' gas**: a faucet worker without a captcha (`faucet/`), put there by `node scripts/playnet.mjs faucet`.
+- **Try it**: `node scripts/playtest-match.mjs https://duel.etherplay.io` plays a whole match with two browser profiles, one of them a phone, and prints how long each action took.
+
 ## On a LAN box, with no internet
 
 `nix build git+file://$PWD#lan` packages this game for [ethereum-lan-node](https://github.com/wighawag/ethereum-lan-node), a box that runs its own chain and serves games to the phones and laptops on its network, with no internet at all: the static site, built for same-host urls (the chain at `//:8545`, the faucet at `//:34010`, a burner wallet in every browser, no ENS; an env file of the web app for the `lan` mode, in `web/`, replaces those if the repository adds one), and a deploy command the box runs to put the contracts on its chain, on every boot. The build is ethereum-lan-node's `lib.mkRockethGame`, and [its README](https://github.com/wighawag/ethereum-lan-node#a-game-from-the-template-tree) says what it does; this repository carries only the call (the `lan` output of `flake.nix`, this game's own: the template it grows from carries none) and its values.

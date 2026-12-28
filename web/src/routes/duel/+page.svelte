@@ -6,12 +6,20 @@
 	import {formatEther, parseEther} from 'viem';
 	import Ship from './Ship.svelte';
 	import ActivityStatus from './ActivityStatus.svelte';
-	import {activityLine} from './lib/activity';
+	import HowToPlay from './HowToPlay.svelte';
+	import {PUBLIC_GUEST_FAUCET_API} from '#lib/kit/env.js';
+	import {resolveURLForThisPage} from '#lib/core/env/same-host.js';
+	import {onMount} from 'svelte';
+	import {createGuest} from './lib/guest';
+	import {inviteLink, invitedMatch, shareInvite} from './lib/invite';
+	import {activityLine, isBusy} from './lib/activity';
 	import {createDuelGame, type MatchSummary} from './lib/game';
 	import {
 		LIVES,
 		ROOM_NAMES,
 		actionsFor,
+		clock,
+		isMyMove,
 		gearLine,
 		pickModeFor,
 		queryOf,
@@ -25,7 +33,11 @@
 	} from './lib/view';
 	import {describe, sightingLine, sightingOf} from './lib/history';
 
-	const game = createDuelGame(getAppContext());
+	const context = getAppContext();
+	const faucetApi = resolveURLForThisPage(PUBLIC_GUEST_FAUCET_API);
+	// guests play for nothing: no wallet, no stake, no money on the page
+	const guest = faucetApi ? createGuest({deps: context, faucetApi}) : undefined;
+	const game = createDuelGame(context, {prepare: guest?.ensure});
 	const {view, activity, history, ending} = game;
 
 	let now = $state(Math.floor(Date.now() / 1000));
@@ -41,6 +53,8 @@
 	let intent = $state<Intent>('move');
 	let stake = $state('0.01');
 	let selectedId = $state<bigint | undefined>(undefined);
+	let shared = $state<'shared' | 'copied' | 'failed' | undefined>(undefined);
+	onMount(() => (selectedId = invitedMatch(location.search)));
 	let backup = $state('');
 
 	let status = $derived(activityLine($activity));
@@ -48,9 +62,7 @@
 	let matches = $derived($view.step === 'Loaded' ? $view.matches : []);
 	let selected = $derived(matches.find((m) => m.id === selectedId));
 	$effect(() => game.watch(selectedId));
-	let busy = $derived(
-		$activity.step === 'proving' || $activity.step === 'sending',
-	);
+	let busy = $derived(isBusy($activity));
 	let role = $derived(selected ? roleIn(selected, player, now) : undefined);
 	let me = $derived(selected ? game.mySecret(selected, player) : undefined);
 	let myRoom = $derived(me?.room);
@@ -86,25 +98,34 @@
 	}
 
 	function label(m: MatchSummary) {
-		return `#${m.id} · ${m.status} · ${formatEther(m.stake)} ETH`;
+		const head = `#${m.id} · ${m.status}`;
+		return guest ? head : `${head} · ${formatEther(m.stake)} ETH`;
+	}
+
+	async function create() {
+		const id = await game.create(
+			pickedRoom,
+			guest ? 0n : parseEther(stake || '0'),
+		);
+		if (guest && id !== undefined) selectedId = id;
 	}
 </script>
 
-<DefaultHead title={'Duel in the Dark'} />
+<DefaultHead
+	title={role && isMyMove(role) ? '● Your move' : 'Duel in the Dark'}
+/>
 
-<section class="mx-auto flex max-w-4xl flex-col gap-6 p-6">
-	<header class="flex flex-col gap-2">
-		<h1 class="text-2xl font-semibold">Duel in the Dark</h1>
-		<p class="text-muted-foreground">
-			Alien against human, somewhere on a dark ship. Your room, traps and charge
-			are hidden behind a commitment, and every action is proven. Each turn has
-			2 action points: move (1), shoot into a room you can see (2, which gives
-			you away and forces a free move), listen (1), set or set off a trap (1),
-			or use your room's effect. Two hits and you lose; if nobody has lost when
-			the turn limit is reached, fewer hits taken wins, and equal hits are a tie
-			that refunds both stakes.
-		</p>
-	</header>
+<section class="mx-auto flex max-w-4xl flex-col gap-3 p-3 sm:gap-6 sm:p-6">
+	{#if !selected || selected.status === 'Open'}
+		<header class="flex flex-col gap-2">
+			{#if !guest}<h1 class="text-2xl font-semibold">Duel in the Dark</h1>{/if}
+			<p class="text-muted-foreground">
+				A duel for two on a dark ship. You are both hidden: find the other
+				player and hit them twice before they hit you twice.
+			</p>
+		</header>
+		<HowToPlay />
+	{/if}
 
 	<Ship {rooms} onpick={pick} />
 
@@ -118,7 +139,7 @@
 			</div>
 			{#if role.seat !== undefined && selected.status !== 'Open'}
 				<p>
-					You are seat {role.seat}, in the {myRoom === undefined
+					You are in the {myRoom === undefined
 						? '? (no secret in this browser)'
 						: ROOM_NAMES[myRoom as keyof typeof ROOM_NAMES]}. Hits taken: you {role.myHits}/{LIVES},
 					them {role.theirHits}/{LIVES}.
@@ -134,25 +155,44 @@
 			{/if}
 			<p data-testid="status">
 				{statusLine(selected, role, $ending)}
-				{#if selected.status === 'Active'}· {role.secondsLeft}s left{/if}
+				{#if selected.status === 'Active'}· {clock(role.secondsLeft)} left{/if}
 			</p>
 			<ActivityStatus line={status} />
 
 			{#if selected.status === 'Open'}
+				{#if role.canCancel}
+					{@const link = inviteLink(location, selected.id)}
+					<div class="flex flex-col gap-2 rounded border p-3">
+						<p>Send this link to the other player, and keep this page open:</p>
+						<p class="font-mono text-sm break-all" data-testid="invite">
+							{link}
+						</p>
+						<Button
+							onclick={async () =>
+								(shared = await shareInvite(link, navigator))}
+							>{shared === 'copied' ? 'Copied' : 'Share the link'}</Button
+						>
+						{#if shared === 'failed'}
+							<p class="text-sm">Select the link above to copy it.</p>
+						{/if}
+					</div>
+				{/if}
 				{#if role.canJoin}
+					<p>Pick the room you start in on the ship, then join.</p>
 					<Button
 						disabled={busy}
 						onclick={() => game.join(selected, pickedRoom)}
 					>
 						Join, starting in the {ROOM_NAMES[
 							pickedRoom as keyof typeof ROOM_NAMES
-						]} ({formatEther(selected.stake)} ETH)
+						]}{guest ? '' : ` (${formatEther(selected.stake)} ETH)`}
 					</Button>
 				{:else if role.canCancel}
 					<Button
 						variant="outline"
 						disabled={busy}
-						onclick={() => game.cancel(selected)}>Cancel and refund</Button
+						onclick={() => game.cancel(selected)}
+						>{guest ? 'Cancel this match' : 'Cancel and refund'}</Button
 					>
 				{/if}
 			{:else if selected.status === 'Active'}
@@ -284,25 +324,31 @@
 				</ol>
 			{/if}
 		</div>
+	{:else if selectedId !== undefined && $view.step !== 'Loaded'}
+		<p class="flex items-center gap-2"><Spinner /> Opening the match…</p>
 	{:else}
+		{#if selectedId !== undefined}
+			<p>That match is not here any more. Start a new one:</p>
+		{/if}
 		<div class="flex flex-col gap-3 rounded-lg border p-4">
 			<h2 class="font-medium">New match</h2>
 			<p>
 				Pick your starting room on the ship (now: the {ROOM_NAMES[
 					pickedRoom as keyof typeof ROOM_NAMES
-				]}), and a stake your opponent must match.
+				]}){guest
+					? '. You then get a link to send to the other player.'
+					: ', and a stake your opponent must match.'}
 			</p>
-			<label class="flex items-center gap-3">
-				Stake (ETH)
-				<input
-					class="w-28 rounded border px-2 py-1 text-base"
-					bind:value={stake}
-				/>
-			</label>
-			<Button
-				disabled={busy}
-				onclick={() => game.create(pickedRoom, parseEther(stake || '0'))}
-			>
+			{#if !guest}
+				<label class="flex items-center gap-3">
+					Stake (ETH)
+					<input
+						class="w-28 rounded border px-2 py-1 text-base"
+						bind:value={stake}
+					/>
+				</label>
+			{/if}
+			<Button disabled={busy} onclick={create}>
 				Create, starting in the {ROOM_NAMES[
 					pickedRoom as keyof typeof ROOM_NAMES
 				]}
@@ -326,12 +372,15 @@
 					{label(m)}
 					{#if r.seat !== undefined}
 						· yours{/if}
-					{#if r.myTurn || r.mustAnswer || r.mustMoveAfterShot || r.mustFireCharge}
+					{#if isMyMove(r)}
 						· <strong>your move</strong>{/if}
 				</button>
 			{/each}
 		</div>
 	{/if}
+
+	<!-- in a match the ship and the actions come first -->
+	{#if selected && selected.status !== 'Open'}<HowToPlay />{/if}
 
 	{#if $view.step === 'Loaded' && $view.balance > 0n}
 		<div class="flex items-center gap-3 rounded-lg border p-4">
@@ -367,3 +416,15 @@
 		</div>
 	</details>
 </section>
+
+<!-- A guest is told what happens beside the button they pressed; the app's
+     transaction notices would only cover the actions on a phone. -->
+<svelte:head>
+	{#if guest}
+		<style>
+			[data-sonner-toaster] {
+				display: none;
+			}
+		</style>
+	{/if}
+</svelte:head>

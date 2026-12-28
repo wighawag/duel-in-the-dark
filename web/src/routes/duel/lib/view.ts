@@ -33,7 +33,7 @@ import type {Ending} from './history';
  */
 export type MatchRole = {
 	seat: number | undefined;
-	/** an open match this player could join */
+	/** an open match this player could join (joining connects whoever is not) */
 	canJoin: boolean;
 	/** the creator of an open match, who can still cancel it */
 	canCancel: boolean;
@@ -87,8 +87,7 @@ export function roleIn(
 	const drawn = match.status === 'Finished' && match.winner === NO_WINNER;
 	return {
 		seat: mine,
-		canJoin:
-			match.status === 'Open' && player !== undefined && mine === undefined,
+		canJoin: match.status === 'Open' && mine === undefined,
 		canCancel: match.status === 'Open' && mine === 0,
 		myTurn: live && actorIsMe && b.phase === PHASE.PLAY && !due,
 		mustFireCharge: live && actorIsMe && b.phase === PHASE.PLAY && due,
@@ -113,6 +112,21 @@ export function roleIn(
 }
 
 export {LIVES, ROOM_NAMES};
+
+/** Whether the match waits for this player, for the page's title and the lobby. */
+export function isMyMove(role: MatchRole): boolean {
+	return (
+		role.myTurn ||
+		role.mustAnswer ||
+		role.mustMoveAfterShot ||
+		role.mustFireCharge
+	);
+}
+
+/** "9:05", for a deadline. */
+export function clock(seconds: number): string {
+	return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+}
 
 /** `winner` of a draw (ZKMatches' NO_WINNER). */
 export const NO_WINNER = 255;

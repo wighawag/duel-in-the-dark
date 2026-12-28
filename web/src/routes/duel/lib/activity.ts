@@ -1,5 +1,10 @@
 import type {Activity} from './game';
 
+/** Whether an action is under way, and another has to wait. */
+export function isBusy(activity: Activity): boolean {
+	return !['idle', 'done', 'failed'].includes(activity.step);
+}
+
 /**
  * What to tell the player about the action in progress, or the one that just
  * ended. Undefined: nothing worth a line (idle, or the player backed out
@@ -18,6 +23,8 @@ export function activityLine(activity: Activity): ActivityLine | undefined {
 	switch (activity.step) {
 		case 'idle':
 			return undefined;
+		case 'preparing':
+			return {tone: 'busy', text: `${activity.action}: getting you ready…`};
 		case 'proving':
 			return {
 				tone: 'busy',
@@ -25,6 +32,8 @@ export function activityLine(activity: Activity): ActivityLine | undefined {
 			};
 		case 'sending':
 			return {tone: 'busy', text: `${activity.action}: sending…`};
+		case 'confirming':
+			return {tone: 'busy', text: `${activity.action}: almost there…`};
 		case 'failed':
 			return {
 				tone: 'error',

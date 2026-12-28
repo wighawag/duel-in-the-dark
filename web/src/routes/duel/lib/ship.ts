@@ -5,7 +5,7 @@ import type {Room} from 'duel-in-the-dark-circuits/duel';
  * ship SVG (front/src/components/Ship.tsx on `main`), with the same room
  * numbering, plus where each room's label goes. Pure data; Ship.svelte draws it.
  */
-export const VIEWBOX = '0 0 2324 1774';
+export const VIEWBOX = '110 350 2100 1100';
 
 export const ROOM_SHAPES: Record<Room, {d: string; label: [number, number]}> = {
 	1: {

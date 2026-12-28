@@ -1,0 +1,23 @@
+{
+	"name": "duel-in-the-dark-faucet",
+	"version": "0.0.0",
+	"private": true,
+	"type": "module",
+	"license": "AGPL-3.0-only",
+	"packageManager": "pnpm@11.29.0",
+	"scripts": {
+		"cf:schema": "wrangler d1 execute duel-in-the-dark-faucet --remote --file=node_modules/faucet-server-app/src/schema/sql/db.sql",
+		"cf:deploy": "wrangler deploy",
+		"format": "prettier --write .",
+		"format:check": "prettier --check ."
+	},
+	"dependencies": {
+		"faucet-server-app": "^0.3.1",
+		"remote-sql-d1": "^0.0.7"
+	},
+	"devDependencies": {
+		"@cloudflare/workers-types": "^4.20250101.0",
+		"prettier": "^3.4.2",
+		"wrangler": "^4.0.0"
+	}
+}

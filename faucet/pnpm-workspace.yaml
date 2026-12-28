@@ -1,0 +1,14 @@
+# A workspace of its own: what a worker needs (wrangler above all) is not for
+# everybody who installs the game, and the root's lockfile stays the template's.
+packages:
+  - '.'
+allowBuilds:
+  esbuild: true
+  workerd: true
+  sharp: false
+minimumReleaseAgeExclude:
+  - faucet-server-app
+  - named-logs
+  - remote-sql
+  - remote-sql-d1
+  - remote-sql-libsql

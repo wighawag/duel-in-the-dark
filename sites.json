@@ -1,0 +1,10 @@
+{
+	"sites": [
+		{
+			"domain": "duel.etherplay.io",
+			"mode": "playnet",
+			"branch": "playtest",
+			"build": "pnpm build && node scripts/playtest-site.mjs"
+		}
+	]
+}

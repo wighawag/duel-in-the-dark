@@ -81,10 +81,10 @@ describe('Duel in the Dark', () => {
 		await waitForTransaction(b);
 
 		await matchButton(a, 'Active').click();
-		await expect(b.getByText(/You are seat 1, in the Cargo Hold/)).toBeVisible({
+		await expect(b.getByText(/You are in the Cargo Hold/)).toBeVisible({
 			timeout: PROVING,
 		});
-		await expect(a.getByText(/You are seat 0, in the Galley/)).toBeVisible({
+		await expect(a.getByText(/You are in the Galley/)).toBeVisible({
 			timeout: PROVING,
 		});
 
