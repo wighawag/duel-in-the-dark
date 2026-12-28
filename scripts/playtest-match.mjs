@@ -64,7 +64,7 @@ async function act(p, what, click) {
     const text = (await line.count())
       ? await line
           .first()
-          .textContent()
+          .textContent({ timeout: 100 })
           .catch(() => "")
       : "";
     const now = Date.now();

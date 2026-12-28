@@ -1,13 +1,10 @@
 import type {PublicClient} from 'viem';
 
 /**
- * Waits for a transaction to be in a block, by asking for its receipt.
- *
- * NOT viem's `waitForTransactionReceipt`, which asks again only when it sees a
- * new block. A quiet chain (playnet) makes a block only when there is something
- * to put in it: when the block is announced a moment before its receipt can be
- * read, no other comes, and the player waits for the next move of anybody
- * (measured: 31 seconds).
+ * Waits for a transaction to be in a block, by asking for its receipt twice a
+ * second. viem's `waitForTransactionReceipt` asks at the client's own polling
+ * interval, 4 seconds here, and a new player waits for two transactions in a
+ * row: on playnet this took being made ready from 5 seconds to 2.
  */
 export async function receiptOf(
 	publicClient: Pick<PublicClient, 'getTransactionReceipt'>,

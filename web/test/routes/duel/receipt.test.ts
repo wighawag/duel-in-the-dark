@@ -2,7 +2,7 @@ import {describe, it, expect} from 'vitest';
 import {receiptOf} from '../../../src/routes/duel/lib/receipt';
 
 describe('waiting for a receipt', () => {
-	it('asks again without a new block, and gives up in the end', async () => {
+	it('asks until there is one, and gives up in the end', async () => {
 		let asked = 0;
 		const client = (ready: number) =>
 			({
