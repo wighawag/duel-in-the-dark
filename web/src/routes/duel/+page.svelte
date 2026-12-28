@@ -38,7 +38,10 @@
 	const faucetApi = resolveURLForThisPage(PUBLIC_GUEST_FAUCET_API);
 	// guests play for nothing: no wallet, no stake, no money on the page
 	const guest = faucetApi ? createGuest({deps: context, faucetApi}) : undefined;
-	const game = createDuelGame(context, {prepare: guest?.ensure});
+	const game = createDuelGame(
+		guest ? {...context, balanceCheck: guest.balanceCheck} : context,
+		{prepare: guest?.ensure},
+	);
 	const {view, activity, history, ending} = game;
 
 	let now = $state(Math.floor(Date.now() / 1000));
@@ -203,7 +206,10 @@
 <section
 	class="mx-auto grid max-w-5xl gap-3 p-3 md:grid-cols-[3fr_2fr] md:gap-x-8"
 >
-	<header class="flex flex-col gap-2 md:col-span-2">
+	<!-- stays in sight: it says what to do, and that an action is under way -->
+	<header
+		class="sticky top-(--navbar-height) z-10 -mx-3 flex flex-col gap-2 bg-background px-3 pb-1 md:col-span-2"
+	>
 		<h1 class="sr-only">Duel in the Dark</h1>
 		{#if selected && role}
 			{#if role.seat !== undefined && selected.status !== 'Open'}
@@ -244,6 +250,9 @@
 			<p class="text-center text-xl font-bold">
 				Hide. Find them. Hit them twice.
 			</p>
+			{#if status && !($activity.step !== 'idle' && $activity.action === 'Withdraw')}
+				<div class="flex justify-center"><ActivityStatus line={status} /></div>
+			{/if}
 		{/if}
 	</header>
 
@@ -345,7 +354,6 @@
 					</label>
 				{/if}
 				{@render hide(create, '')}
-				<ActivityStatus line={status} />
 				{#if listed.length > 0}
 					<div class="flex flex-col gap-2">
 						<h2 class="text-sm font-medium">
@@ -416,7 +424,8 @@
 <svelte:head>
 	{#if guest}
 		<style>
-			[data-sonner-toaster] {
+			[data-sonner-toaster],
+			[data-testid='sending-notice'] {
 				display: none;
 			}
 		</style>

@@ -3,6 +3,8 @@ import type {CoreServices} from '#lib/context/core.js';
 import type {SignerGrant} from '#lib/ui/delegation/grant.js';
 import type {Component} from 'svelte';
 import type {ConnectionFlowViews} from '#lib/core/connection/connection-flow-state.js';
+import {PUBLIC_GUEST_FAUCET_API} from '#lib/kit/env.js';
+import NoView from './NoView.svelte';
 import {createDuelState, type DuelStateStore} from './state.js';
 
 /**
@@ -39,7 +41,20 @@ export const SIGNER_GRANT: SignerGrant = {
  * what each is). None here: every modal is core's.
  */
 export const APP_OVERLAYS: Component[] = [];
-export const CONNECTION_FLOW_VIEWS: ConnectionFlowViews = {};
+//
+// EXCEPT FOR GUESTS, whose wallet is a key in this browser that asks nobody
+// anything: what these four say ("accept the request in your wallet") is about
+// nothing, and the page says itself that it is getting ready. A failure, and
+// anything a guest could answer, is still core's to show.
+export const CONNECTION_FLOW_VIEWS: ConnectionFlowViews =
+	PUBLIC_GUEST_FAUCET_API
+		? {
+				waitingForConnection: NoView,
+				confirmSignIn: NoView,
+				waitingForSignature: NoView,
+				walletPrompt: NoView,
+			}
+		: {};
 
 export function createAppContext(core: CoreServices): AppMembers {
 	const onchainState = createDuelState({

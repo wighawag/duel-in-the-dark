@@ -1,5 +1,7 @@
 import {get, writable, type Readable} from 'svelte/store';
 import type {Context} from '#lib/context/types.js';
+import {InsufficientFundsError} from '#lib/core/transaction/index.js';
+import {createBalanceCheckStore} from '#lib/core/transaction/balance-check-store.js';
 import {claimViaApi} from '#lib/core/ui/faucet/faucet-actions.js';
 import {isRegistered} from '#lib/onchain/delegation.js';
 import {submitRegistration} from '#lib/ui/delegation/register-delegate.js';
@@ -23,6 +25,12 @@ export type GuestStep = 'idle' | 'account' | 'funding' | 'authorising';
 export type Guest = Readable<GuestStep> & {
 	/** Makes this browser able to play; at once when it already is. */
 	ensure(): Promise<void>;
+	/**
+	 * What a send is checked with instead of the app's own check, whose dialog
+	 * opens on every action. This one shows nothing: a guest cannot buy gas, so
+	 * running out is an error the page tells, and the next action gets more.
+	 */
+	balanceCheck: Context['balanceCheck'];
 };
 
 export type GuestDeps = Pick<
@@ -36,6 +44,7 @@ export type GuestDeps = Pick<
 	| 'delegation'
 	| 'deployments'
 	| 'publicClient'
+	| 'gasFee'
 >;
 
 /** Said to the player as it is. */
@@ -184,8 +193,30 @@ export function createGuest(params: {
 
 	let running: Promise<void> | undefined;
 	let ready = false;
+
+	const check = createBalanceCheckStore({
+		publicClient: deps.publicClient,
+		gasFee: deps.gasFee,
+	});
+	// nobody is there to answer "insufficient": it is answered here
+	check.subscribe((state) => {
+		if (state.step === 'insufficient') queueMicrotask(state.onDismiss);
+	});
+	const ensureCanAfford = (async (
+		...args: Parameters<typeof check.ensureCanAfford>
+	) => {
+		try {
+			return await check.ensureCanAfford(...args);
+		} catch (error) {
+			if (!(error instanceof InsufficientFundsError)) throw error;
+			ready = false;
+			throw new GuestError('Your account ran dry. Try again.');
+		}
+	}) as typeof check.ensureCanAfford;
+
 	return {
 		subscribe,
+		balanceCheck: {...check, ensureCanAfford},
 		ensure() {
 			if (ready && get(deps.connection).step === 'SignedIn')
 				return Promise.resolve();

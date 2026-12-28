@@ -34,9 +34,18 @@ function setup(options: {faucetRefuses?: number} = {}) {
 			update,
 			registry: {address: '0x02', abi: [], chainId: 1},
 		},
+		gasFee: {
+			...readable({
+				step: 'Loaded',
+				fast: {maxFeePerGas: 7n, maxPriorityFeePerGas: 0n},
+			}),
+			status: readable({loading: false, lastSuccessfulFetch: Date.now()}),
+			update,
+		},
 		deployments: readable({chain: {id: 1}}),
 		publicClient: {
 			getGasPrice: async () => 7n,
+			estimateContractGas: async () => 4_000_000n,
 			getBalance: async ({address}: {address: string}) => balances[address],
 			getTransactionReceipt: async () => ({status: 'success'}),
 		},
@@ -79,5 +88,31 @@ describe('a guest', () => {
 		const {guest} = setup({faucetRefuses: 2});
 		await expect(guest.ensure()).rejects.toThrow(/Try again/);
 		await expect(guest.ensure()).resolves.toBeUndefined();
+	});
+
+	it('checks a send without a dialog: running dry is an error, and more is got', async () => {
+		const {guest, claim, balances} = setup();
+		await guest.ensure();
+		const check = (value: bigint) =>
+			guest.balanceCheck.ensureCanAfford(
+				{contract: {value}} as unknown as Parameters<
+					typeof guest.balanceCheck.ensureCanAfford
+				>[0],
+				{
+					balance: {
+						...readable({step: 'Loaded', value}),
+						update: async () => ({step: 'Loaded', value}),
+					} as unknown as Parameters<
+						typeof guest.balanceCheck.ensureCanAfford
+					>[1]['balance'],
+					sender: SIGNER,
+				},
+			);
+		await expect(check(0n)).rejects.toThrow(/ran dry/);
+		expect(get(guest.balanceCheck).step).toBe('idle');
+		balances[ACCOUNT] = 0n;
+		balances[SIGNER] = 0n;
+		await guest.ensure();
+		expect(claim).toHaveBeenCalledTimes(2);
 	});
 });
