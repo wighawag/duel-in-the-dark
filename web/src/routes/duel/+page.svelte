@@ -25,6 +25,7 @@
 		queryOf,
 		resultLine,
 		roleIn,
+		seatOf,
 		sealedNow,
 		shipView,
 		statusLine,
@@ -61,6 +62,10 @@
 	let player = $derived($view.step === 'Loaded' ? $view.player : undefined);
 	let matches = $derived($view.step === 'Loaded' ? $view.matches : []);
 	let selected = $derived(matches.find((m) => m.id === selectedId));
+	// guests meet by a link: a stranger's open match may have nobody behind it
+	let listed = $derived(
+		guest ? matches.filter((m) => seatOf(m, player) !== undefined) : matches,
+	);
 	$effect(() => game.watch(selectedId));
 	let busy = $derived(isBusy($activity));
 	let role = $derived(selected ? roleIn(selected, player, now) : undefined);
@@ -116,7 +121,7 @@
 />
 
 <section class="mx-auto flex max-w-4xl flex-col gap-3 p-3 sm:gap-6 sm:p-6">
-	{#if !selected || selected.status === 'Open'}
+	{#if !selected || role?.canJoin}
 		<header class="flex flex-col gap-2">
 			{#if !guest}<h1 class="text-2xl font-semibold">Duel in the Dark</h1>{/if}
 			<p class="text-muted-foreground">
@@ -357,13 +362,13 @@
 		</div>
 
 		<div class="flex flex-col gap-2 rounded-lg border p-4">
-			<h2 class="font-medium">Matches</h2>
+			<h2 class="font-medium">{guest ? 'Your matches' : 'Matches'}</h2>
 			{#if $view.step !== 'Loaded'}
 				<p class="flex items-center gap-2"><Spinner /> Loading…</p>
-			{:else if matches.length === 0}
+			{:else if listed.length === 0}
 				<p>No match yet. Create the first one.</p>
 			{/if}
-			{#each matches as m (m.id)}
+			{#each listed as m (m.id)}
 				{@const r = roleIn(m, player, now)}
 				<button
 					class="rounded border px-3 py-2 text-left hover:bg-accent"
@@ -380,7 +385,7 @@
 	{/if}
 
 	<!-- in a match the ship and the actions come first -->
-	{#if selected && selected.status !== 'Open'}<HowToPlay />{/if}
+	{#if selected && !role?.canJoin}<HowToPlay />{/if}
 
 	{#if $view.step === 'Loaded' && $view.balance > 0n}
 		<div class="flex items-center gap-3 rounded-lg border p-4">

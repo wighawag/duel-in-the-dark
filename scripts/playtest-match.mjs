@@ -2,6 +2,7 @@
 // browser profiles that share nothing, the second one a phone that opens the invite.
 //
 //   node scripts/playtest-match.mjs https://duel.etherplay.io [folder for screenshots]
+//   PHONE=webkit node scripts/playtest-match.mjs ...     the phone runs Safari's engine
 //
 // It fails on a page error or a step that does not come, and prints how long each
 // action took, from the click to the board that shows it.
@@ -9,7 +10,7 @@ import { createRequire } from "node:module";
 import { mkdirSync } from "node:fs";
 
 const require = createRequire(new URL("../web/package.json", import.meta.url));
-const { chromium, devices } = require("playwright");
+const { chromium, webkit, devices } = require("playwright");
 
 const site = (process.argv[2] ?? "https://duel.etherplay.io").replace(
   /\/$/,
@@ -21,15 +22,24 @@ const LONG = { timeout: 120_000 };
 const problems = [];
 
 const browser = await chromium.launch();
-async function person(name, options) {
-  const page = await (await browser.newContext(options)).newPage();
+const iphone = process.env.PHONE === "webkit";
+const phones = iphone ? await webkit.launch() : browser;
+async function person(name, options, on = browser) {
+  const page = await (await on.newContext(options)).newPage();
   page.on("pageerror", (e) => problems.push(`${name}: ${e.message}`));
   page.on("console", (m) => {
     if (m.type() === "error")
       problems.push(`${name} console: ${m.text()}`.slice(0, 300));
   });
+  console.log(name, on.browserType().name());
   return { name, page };
 }
+// The page comes prerendered: a click before the app has started is lost.
+const open = async (p, url) => {
+  await p.page.goto(url);
+  await p.page.waitForFunction(() => "context" in globalThis, null, LONG);
+  await p.page.waitForTimeout(500);
+};
 const room = (p, n) => p.page.locator(`svg g[data-room="${n}"]`);
 const button = (p, name) => p.page.getByRole("button", { name, exact: true });
 const says = (p, text) => p.page.getByText(text).first().waitFor(LONG);
@@ -92,12 +102,15 @@ async function act(p, what, click) {
 let a, b;
 try {
   a = await person("desktop", { viewport: { width: 1280, height: 800 } });
-  b = await person("phone", {
-    ...devices["Pixel 7"],
-    viewport: { width: 360, height: 740 },
-  });
+  b = await person(
+    "phone",
+    iphone
+      ? devices["iPhone 13"]
+      : { ...devices["Pixel 7"], viewport: { width: 360, height: 740 } },
+    phones,
+  );
 
-  await a.page.goto(`${site}/duel/`);
+  await open(a, `${site}/duel/`);
   await button(a, "Create, starting in the Cryo Bay").waitFor(LONG);
   await shot(a, "1-lobby");
   await room(a, 5).click();
@@ -108,7 +121,7 @@ try {
   console.log("invite", link);
   await shot(a, "2-invite");
 
-  await b.page.goto(link);
+  await open(b, link);
   await button(b, "Join, starting in the Cryo Bay").waitFor(LONG);
   await shot(b, "2-invited");
   await room(b, 7).click();
@@ -143,7 +156,7 @@ try {
 
   await says(q, /Your turn: 2 action points/);
   // in the middle of a match, a reload goes on with it
-  await q.page.goto(link);
+  await open(q, link);
   await says(q, /Your turn: 2 action points/);
   await act(q, "trap", () => button(q, "Set a trap").click());
   await act(q, "listen", () => button(q, "Listen").click());
@@ -166,6 +179,7 @@ try {
         .screenshot({ path: `${shots}/failed-${p.name}.png`, fullPage: true })
         .catch(() => {});
 } finally {
+  if (iphone) await phones.close();
   await browser.close();
 }
 console.log(
