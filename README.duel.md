@@ -40,6 +40,10 @@ Rooms 1 to 4 are the upper deck, 5 to 8 the lower. Both tables are directed ("fr
 
 Every wait has a deadline (the last turn's too), after which anyone can end the match against whoever was being waited for (a turn whose Remote Charge is due cannot end until it goes off).
 
+## Two players who are not there at once
+
+A match for now starts when the other player joins, and its link works for 30 minutes. Otherwise its creator offers times (ranges, each on up to seven days in a row) and the other player accepts one of them. Neither has hidden yet: each picks a starting room later, in any order, and the match starts when both have. They may do that early and play at once, but no clock runs before the agreed time. Whoever has not hidden ten minutes after it loses to the one who has; if neither has, nobody wins and the stakes go back. Either can cancel until a notice the creator sets, which is also the least warning a time can be accepted with. The contract side is `contracts/src/Duel/ScheduledMatches.sol`.
+
 ## Where the rules live
 
 In the circuits. `circuits/duel/src/lib.nr` holds the ship and one function per action, each a whole-state transition: the public match state before, the public state after, both public inputs of the proof, and every field of the after-state asserted. `contracts/src/Duel/Duel.sol` holds no duel rule: it builds the before-state from storage, takes the after-state from the player, verifies, and applies the difference through `ZKMatches`. That is what lets a later state-channel layer settle a dispute with one proof and two signatures.

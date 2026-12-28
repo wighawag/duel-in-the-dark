@@ -18,6 +18,17 @@
 	import RoomPanel from './RoomPanel.svelte';
 	import {roomActions, type RoomActionId} from './lib/actions';
 	import {forcedStep, latestNews} from './lib/news';
+	import OfferForm from './OfferForm.svelte';
+	import TimePicker from './TimePicker.svelte';
+	import SameBrowser from './SameBrowser.svelte';
+	import {
+		agreedMessage,
+		countdown,
+		dayLabel,
+		timeLabel,
+		windowLine,
+		type Window,
+	} from './lib/schedule';
 	import {
 		ROOM_NAMES,
 		actionsFor,
@@ -57,6 +68,7 @@
 	let pickedRoom = $state<number | undefined>(undefined);
 	let intent = $state<Intent | undefined>(undefined);
 	let stake = $state('0.01');
+	let when = $state<'now' | 'later'>('now');
 	let selectedId = $state<bigint | undefined>(undefined);
 	let shared = $state<'shared' | 'copied' | 'failed' | undefined>(undefined);
 	onMount(() => (selectedId = invitedMatch(location.search)));
@@ -80,7 +92,7 @@
 	);
 	let mode = $derived(
 		selected && role
-			? selected.status === 'Open' && role.canJoin
+			? (selected.status === 'Open' && role.canJoin) || role.mustPlace
 				? 'start'
 				: busy
 					? 'none'
@@ -107,6 +119,14 @@
 			? roomActions({match: selected, can, me, room: looked})
 			: [],
 	);
+	// what the left of the page is about: the ship, or a time to agree on
+	let choosingTime = $derived(
+		selected && role
+			? role.canAccept ||
+					(selected.status === 'Open' && selected.schedule.windows.length > 0)
+			: when === 'later',
+	);
+	let startsAt = $derived(selected?.schedule.startsAt ?? 0);
 	let news = $derived(latestNews($history, role?.seat));
 	let headline = $derived(
 		selected && role ? statusLine(selected, role, mode) : '',
@@ -161,13 +181,28 @@
 
 	function open(id: bigint | undefined) {
 		selectedId = id;
+		shared = undefined;
 		pickedRoom = undefined;
 		intent = undefined;
 	}
 
 	function label(m: MatchSummary) {
-		const head = `#${m.id} · ${m.status}`;
+		const at = m.schedule.startsAt;
+		const head = `#${m.id} · ${m.status === 'Agreed' ? `${dayLabel(at)}, ${timeLabel(at)}` : m.status}`;
 		return guest ? head : `${head} · ${formatEther(m.stake)} ETH`;
+	}
+
+	const stakeWei = () => (guest ? 0n : parseEther(stake || '0'));
+
+	async function offer(windows: Window[], notice: number) {
+		const id = await game.offer(windows, notice, stakeWei());
+		if (id !== undefined) open(id);
+	}
+
+	async function hideIn(m: MatchSummary) {
+		if (!pickedRoom) return;
+		await game.takePlace(m, pickedRoom);
+		pickedRoom = undefined;
 	}
 
 	async function join(m: MatchSummary) {
@@ -178,10 +213,7 @@
 
 	async function create() {
 		if (!pickedRoom) return;
-		const id = await game.create(
-			pickedRoom,
-			guest ? 0n : parseEther(stake || '0'),
-		);
+		const id = await game.create(pickedRoom, stakeWei());
 		if (guest && id !== undefined) open(id);
 	}
 </script>
@@ -212,11 +244,12 @@
 	>
 		<h1 class="sr-only">Duel in the Dark</h1>
 		{#if selected && role}
-			{#if role.seat !== undefined && selected.status !== 'Open'}
+			{#if role.seat !== undefined && (selected.status === 'Active' || (selected.status === 'Finished' && selected.board.turn > 0))}
 				<Hud
 					{role}
 					points={role.myTurn ? selected.board.ap : 0}
 					turn={turnLine(selected, role)}
+					starts={now < startsAt ? timeLabel(startsAt) : undefined}
 				/>
 			{/if}
 			<div
@@ -233,6 +266,13 @@
 					<ActivityStatus line={status} />
 				{:else if selected.status === 'Finished'}
 					<p>{resultLine(selected, role, $ending)}</p>
+				{:else if selected.status === 'Agreed'}
+					<p data-testid="agreed">
+						{dayLabel(startsAt)}, {timeLabel(startsAt)}
+						{now < startsAt
+							? `· in ${countdown(startsAt - now)}`
+							: `· ${countdown(role.secondsLeft)} left to come`}
+					</p>
 				{:else if news && !role.mustAnswer}
 					<p
 						data-testid="news"
@@ -250,6 +290,17 @@
 			<p class="text-center text-xl font-bold">
 				Hide. Find them. Hit them twice.
 			</p>
+			{#if selectedId === undefined || $view.step === 'Loaded'}
+				<div class="grid grid-cols-2 overflow-hidden rounded-lg border">
+					{#each [['now', 'Now'], ['later', 'Pick times']] as const as [value, text] (value)}
+						<button
+							class="py-2.5 {when === value ? 'bg-sky-800 font-semibold' : ''}"
+							aria-pressed={when === value}
+							onclick={() => (when = value)}>{text}</button
+						>
+					{/each}
+				</div>
+			{/if}
 			{#if status && !($activity.step !== 'idle' && $activity.action === 'Withdraw')}
 				<div class="flex justify-center"><ActivityStatus line={status} /></div>
 			{/if}
@@ -257,14 +308,34 @@
 	</header>
 
 	<div class="flex flex-col gap-1">
-		<Ship {rooms} from={looked} onpick={pick} />
+		{#if !choosingTime}
+			<Ship {rooms} from={looked} onpick={pick} />
+		{:else if !selected}
+			<OfferForm {now} {busy} onoffer={offer} />
+		{:else if role?.canAccept}
+			<TimePicker
+				windows={selected.schedule.windows}
+				notice={selected.schedule.notice}
+				{now}
+				{busy}
+				price={guest ? '' : ` (${formatEther(selected.stake)} ETH)`}
+				onaccept={(slot) => game.accept(selected, slot)}
+			/>
+		{:else}
+			<div class="flex flex-col gap-1 rounded-lg border p-3">
+				<h2 class="font-semibold">Times you offer</h2>
+				{#each selected.schedule.windows as w, i (i)}
+					<p>{windowLine(w)}</p>
+				{/each}
+			</div>
+		{/if}
 	</div>
 
 	<div class="flex flex-col gap-3">
 		{#if selectedId !== undefined && !selected && $view.step !== 'Loaded'}
 			<p class="flex items-center gap-2"><Spinner /> Opening the match…</p>
 		{:else}
-			{#if looked && mode !== 'reveal' && mode !== 'flee' && mode !== 'replace' && selected?.status !== 'Finished' && !role?.canCancel}
+			{#if looked && mode !== 'reveal' && mode !== 'flee' && mode !== 'replace' && selected?.status !== 'Finished' && selected?.status !== 'Cancelled' && !choosingTime && !(selected?.status === 'Open' && role?.canCancel)}
 				<RoomPanel
 					room={looked}
 					mine={looked === me?.room}
@@ -280,26 +351,74 @@
 						() => join(selected),
 						guest ? '' : ` (${formatEther(selected.stake)} ETH)`,
 					)}
-				{:else if role.canCancel}
+				{:else if selected.status === 'Open' && role.canCancel}
 					{@const link = inviteLink(location, selected.id)}
-					<Button
-						size="lg"
-						class="h-12 text-base"
-						onclick={async () => (shared = await shareInvite(link, navigator))}
-						>{shared === 'copied' ? 'Link copied' : 'Share the link'}</Button
-					>
-					<p
-						class="text-center font-mono text-xs break-all select-all"
-						data-testid="invite"
-					>
-						{link}
-					</p>
+					{#if !role.expired}
+						<Button
+							size="lg"
+							class="h-12 text-base"
+							onclick={async () =>
+								(shared = await shareInvite(link, navigator))}
+							>{shared === 'copied' ? 'Link copied' : 'Share the link'}</Button
+						>
+						<p
+							class="text-center font-mono text-xs break-all select-all"
+							data-testid="invite"
+						>
+							{link}
+						</p>
+						{#if selected.schedule.joinBefore}
+							<p class="text-center text-sm text-muted-foreground">
+								It works for {countdown(selected.schedule.joinBefore - now)}.
+								Keep this page open.
+							</p>
+						{:else}
+							<SameBrowser />
+						{/if}
+					{/if}
 					<Button
 						variant="ghost"
 						disabled={busy}
 						onclick={() => game.cancel(selected)}
 						>{guest ? 'Cancel' : 'Cancel and refund'}</Button
 					>
+				{:else if selected.status === 'Agreed' && role.placed}
+					{#if role.mustPlace}
+						{@render hide(() => hideIn(selected), '')}
+					{/if}
+					<p class="text-sm">
+						{role.placed.them
+							? 'They are hidden already.'
+							: 'They have not hidden yet.'}
+						Once you both have, you can play, even early.
+						{#if !role.timedOut}
+							Whoever has not hidden by {timeLabel(
+								startsAt + selected.turnDuration,
+							)} loses.
+						{/if}
+					</p>
+					<Button
+						variant="outline"
+						onclick={async () =>
+							(shared = await shareInvite(
+								inviteLink(location, selected.id),
+								navigator,
+								agreedMessage(startsAt),
+							))}
+						>{shared === 'copied'
+							? 'Message copied'
+							: 'Tell the other player'}</Button
+					>
+					{#if role.canCancel}
+						<Button
+							variant="ghost"
+							disabled={busy}
+							onclick={() => game.cancel(selected)}
+							>Cancel (until {dayLabel(startsAt - selected.schedule.notice)}
+							{timeLabel(startsAt - selected.schedule.notice)})</Button
+						>
+					{/if}
+					<SameBrowser />
 				{/if}
 				{#if role.myTurn}
 					<Button
@@ -318,7 +437,7 @@
 						>End the match</Button
 					>
 				{/if}
-				{#if selected.status === 'Finished' || selected.status === 'Cancelled'}
+				{#if selected.status === 'Finished' || selected.status === 'Cancelled' || role.expired}
 					<Button
 						size="lg"
 						class="h-12 text-base"
@@ -353,7 +472,7 @@
 						/>
 					</label>
 				{/if}
-				{@render hide(create, '')}
+				{#if when === 'now'}{@render hide(create, '')}{/if}
 				{#if listed.length > 0}
 					<div class="flex flex-col gap-2">
 						<h2 class="text-sm font-medium">

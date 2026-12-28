@@ -20,6 +20,7 @@ export const STATUS = [
 	'Active',
 	'Finished',
 	'Cancelled',
+	'Agreed',
 ] as const;
 export type MatchStatus = (typeof STATUS)[number];
 
@@ -55,6 +56,15 @@ export type MatchSummary = {
 	stake: bigint;
 	/** the deployment's turn limit (0: none); the same for every match */
 	maxTurns: number;
+	/** how long a player has to act, and to take their place after the agreed time */
+	turnDuration: number;
+	/** when it may start (ScheduledMatches), in seconds; 0 for what is not set */
+	schedule: {
+		startsAt: number;
+		joinBefore: number;
+		notice: number;
+		windows: {from: number; length: number; count: number}[];
+	};
 	seats: readonly {player: `0x${string}`; commitment: `0x${string}`}[];
 	board: BoardState;
 };
@@ -89,9 +99,10 @@ export function createDuelState(params: {
 		async (current) => {
 			const c = deployments.get().contracts.Duel;
 			const player = current?.account;
-			const [last, maxTurns] = await Promise.all([
+			const [last, maxTurns, turnDuration] = await Promise.all([
 				publicClient.readContract({...c, functionName: 'lastMatchId'}),
 				publicClient.readContract({...c, functionName: 'maxTurns'}),
+				publicClient.readContract({...c, functionName: 'turnDuration'}),
 			]);
 			const ids: bigint[] = [];
 			for (let id = last; id > 0n && ids.length < RECENT; id--) ids.push(id);
@@ -99,7 +110,7 @@ export function createDuelState(params: {
 				ids.map(async (id) => {
 					const known = over.get(`${c.address}:${id}`);
 					if (known) return known;
-					const [m, s] = await Promise.all([
+					const [m, s, when] = await Promise.all([
 						publicClient.readContract({
 							...c,
 							functionName: 'getMatch',
@@ -108,6 +119,11 @@ export function createDuelState(params: {
 						publicClient.readContract({
 							...c,
 							functionName: 'getState',
+							args: [id],
+						}),
+						publicClient.readContract({
+							...c,
+							functionName: 'getSchedule',
 							args: [id],
 						}),
 					]);
@@ -121,6 +137,17 @@ export function createDuelState(params: {
 						deadline: Number(m.state.deadline),
 						stake: m.state.stake,
 						maxTurns,
+						turnDuration: Number(turnDuration),
+						schedule: {
+							startsAt: Number(when.startsAt),
+							joinBefore: Number(when.joinBefore),
+							notice: when.notice,
+							windows: when.windows.map((w) => ({
+								from: Number(w.from),
+								length: w.length,
+								count: w.count,
+							})),
+						},
 						seats: m.seats,
 						board: {
 							...s,

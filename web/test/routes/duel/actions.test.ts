@@ -27,6 +27,8 @@ function match(board: Partial<MatchSummary['board']> = {}): MatchSummary {
 		deadline: 1000,
 		stake: 0n,
 		maxTurns: 30,
+		turnDuration: 600,
+		schedule: {startsAt: 0, joinBefore: 0, notice: 0, windows: []},
 		seats: [
 			{player: A, commitment: '0x01'},
 			{player: B, commitment: '0x02'},

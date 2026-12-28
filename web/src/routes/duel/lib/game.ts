@@ -11,6 +11,7 @@ import type {
 } from 'duel-in-the-dark-circuits/duel';
 import {createSecretStore, type SecretStore} from './secrets';
 import {createHistory, type Ending, type HistoryEntry} from './history';
+import {NOW_LASTS, type Slot, type Window} from './schedule';
 import {receiptOf} from './receipt';
 import {seatOf, type PickMode} from './view';
 import {
@@ -63,6 +64,15 @@ export type DuelGame = {
 	): DuelSecret | undefined;
 	/** resolves to the new match, once it is on the chain */
 	create(room: number, stake: bigint): Promise<bigint | undefined>;
+	/** opens a match for one of these times; resolves to it, as `create` does */
+	offer(
+		windows: readonly Window[],
+		notice: number,
+		stake: bigint,
+	): Promise<bigint | undefined>;
+	accept(match: MatchSummary, slot: Slot): Promise<void>;
+	/** hides in `room`, in a match whose time is agreed */
+	takePlace(match: MatchSummary, room: number): Promise<void>;
 	join(match: MatchSummary, room: number): Promise<void>;
 	/** a move during play, or the free move after a shot */
 	move(match: MatchSummary, to: number): Promise<void>;
@@ -283,8 +293,13 @@ export function createDuelGame(
 				sending('Create a match');
 				return sendFromAccount((p) => ({
 					...contract(),
-					functionName: 'createMatch',
-					args: [p, secret.commitment, proof.proof],
+					functionName: 'openMatch',
+					args: [
+						p,
+						secret.commitment,
+						proof.proof,
+						BigInt(Math.floor(Date.now() / 1000) + NOW_LASTS),
+					],
 					value: stake,
 				}));
 			});
@@ -292,6 +307,52 @@ export function createDuelGame(
 			return $view.step === 'Loaded'
 				? $view.matches.find((m) => m.seats[0]?.commitment === mine)?.id
 				: undefined;
+		},
+
+		async offer(windows, notice, stake) {
+			let creator: string | undefined;
+			await run('Offer times', async (player) => {
+				creator = player;
+				sending('Offer times');
+				return sendFromAccount((p) => ({
+					...contract(),
+					functionName: 'offerMatch',
+					args: [p, windows.map((w) => ({...w, from: BigInt(w.from)})), notice],
+					value: stake,
+				}));
+			});
+			const $view = get(view);
+			// the latest first: the one just made
+			return $view.step === 'Loaded' && get(activity).step === 'idle'
+				? $view.matches.find(
+						(m) => m.status === 'Open' && seatOf(m, creator) === 0,
+					)?.id
+				: undefined;
+		},
+
+		accept(match, slot) {
+			return run('Accept the time', async () => {
+				sending('Accept the time');
+				return sendFromAccount((p) => ({
+					...contract(),
+					functionName: 'acceptMatch',
+					args: [match.id, p, BigInt(slot.window), BigInt(slot.at)],
+					value: match.stake,
+				}));
+			});
+		},
+
+		takePlace(match, room) {
+			return run('Hide', async (player) => {
+				const {secret, proof} = await (await prover()).start(room);
+				secretsFor(player).put(secret);
+				sending('Hide');
+				return sendAsSigner('Hide', (p) => ({
+					...contract(),
+					functionName: 'takePlace',
+					args: [match.id, p, secret.commitment, proof.proof],
+				}));
+			});
 		},
 
 		join(match, room) {

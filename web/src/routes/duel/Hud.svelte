@@ -2,8 +2,18 @@
 	import Heart from '@lucide/svelte/icons/heart';
 	import {LIVES, clock, type MatchRole} from './lib/view';
 
-	let {role, points, turn}: {role: MatchRole; points: number; turn: string} =
-		$props();
+	let {
+		role,
+		points,
+		turn,
+		starts,
+	}: {
+		role: MatchRole;
+		points: number;
+		turn: string;
+		/** when the clock starts, while it has not */
+		starts?: string;
+	} = $props();
 </script>
 
 {#snippet lives(who: string, hits: number)}
@@ -36,7 +46,9 @@
 				{/each}
 			</div>
 		{/if}
-		{turn ? `${turn} · ${clock(role.secondsLeft)}` : ''}
+		{turn
+			? `${turn} · ${starts ? `clock starts ${starts}` : clock(role.secondsLeft)}`
+			: ''}
 	</div>
 	{@render lives('Them', role.theirHits)}
 </div>

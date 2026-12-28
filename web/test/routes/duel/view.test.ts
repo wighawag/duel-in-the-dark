@@ -37,6 +37,8 @@ function match(
 		deadline: 1000,
 		stake: 1n,
 		maxTurns: 30,
+		turnDuration: 600,
+		schedule: {startsAt: 0, joinBefore: 0, notice: 0, windows: []},
 		seats: [
 			{player: A, commitment: '0x01'},
 			{player: B, commitment: '0x02'},
@@ -161,6 +163,101 @@ describe('roleIn', () => {
 			roleIn(open, '0x00000000000000000000000000000000000000cc', 0).canJoin,
 		).toBe(true);
 		expect(roleIn(open, A, 0)).toMatchObject({canJoin: false, canCancel: true});
+	});
+});
+
+describe('an agreed match', () => {
+	const NONE = `0x${'00'.repeat(32)}` as const;
+	const C = '0x00000000000000000000000000000000000000cc';
+	const HOUR = 3600;
+	const START = 100 * HOUR;
+	const schedule = {
+		startsAt: START,
+		joinBefore: 0,
+		notice: 2 * HOUR,
+		windows: [{from: START, length: 0, count: 1}],
+	};
+	const agreed = (a: `0x${string}`, b: `0x${string}`) =>
+		match({
+			status: 'Agreed',
+			schedule,
+			seats: [
+				{player: A, commitment: a},
+				{player: B, commitment: b},
+			],
+		});
+
+	it('is offered to anyone but its creator, to accept and not to join', () => {
+		const open = match({
+			status: 'Open',
+			schedule: {...schedule, startsAt: 0},
+			seats: [
+				{player: A, commitment: NONE},
+				{player: `0x${'00'.repeat(20)}`, commitment: NONE},
+			],
+		});
+		expect(roleIn(open, C, 0)).toMatchObject({canAccept: true, canJoin: false});
+		expect(roleIn(open, undefined, 0).canAccept).toBe(true);
+		expect(roleIn(open, A, 0)).toMatchObject({
+			canAccept: false,
+			canCancel: true,
+		});
+	});
+
+	it('waits for both to hide, in any order', () => {
+		const m = agreed(NONE, '0x02');
+		expect(roleIn(m, A, START)).toMatchObject({
+			mustPlace: true,
+			placed: {me: false, them: true},
+		});
+		expect(roleIn(m, B, START)).toMatchObject({
+			mustPlace: false,
+			placed: {me: true, them: false},
+		});
+		expect(statusLine(m, roleIn(m, A, START))).toBe('Choose where to hide');
+		expect(statusLine(m, roleIn(m, B, START))).toBe(
+			'Waiting for them to hide…',
+		);
+		expect(statusLine(m, roleIn(m, C, START))).toBe('Taken by two others');
+	});
+
+	it('can be cancelled until its notice, and is over ten minutes after its time', () => {
+		const m = agreed(NONE, NONE);
+		expect(roleIn(m, B, START - 2 * HOUR).canCancel).toBe(true);
+		expect(roleIn(m, B, START - 2 * HOUR + 1).canCancel).toBe(false);
+		expect(roleIn(m, C, 0).canCancel).toBe(false);
+		expect(roleIn(m, A, START + 600)).toMatchObject({
+			timedOut: false,
+			secondsLeft: 0,
+		});
+		expect(roleIn(m, A, START + 601)).toMatchObject({
+			timedOut: true,
+			mustPlace: false,
+		});
+	});
+
+	it('says who did not come', () => {
+		const over = (winner: number) =>
+			match({status: 'Finished', winner}, {turn: 0, phase: PHASE.PLAY});
+		const line = (winner: number, who: string) =>
+			resultLine(over(winner), roleIn(over(winner), who, 0), {
+				winner,
+				byTimeout: true,
+			});
+		expect([line(0, A), line(0, B), line(NO_WINNER, A)]).toEqual([
+			'They did not come',
+			'You did not come',
+			'Nobody came in time',
+		]);
+	});
+
+	it('runs out as a link for now does', () => {
+		const m = match({
+			status: 'Open',
+			schedule: {startsAt: 0, joinBefore: 1000, notice: 0, windows: []},
+		});
+		expect(roleIn(m, C, 1000).canJoin).toBe(true);
+		expect(roleIn(m, C, 1001)).toMatchObject({canJoin: false, expired: true});
 	});
 });
 

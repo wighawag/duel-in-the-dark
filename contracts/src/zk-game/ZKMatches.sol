@@ -64,7 +64,10 @@ abstract contract ZKMatches is UsingDelegation {
         Open,
         Active,
         Finished,
-        Cancelled
+        Cancelled,
+        /// @notice both seats are taken, and not yet both in play (a game that
+        ///         has players agree on a start first, {ScheduledMatches})
+        Agreed
     }
 
     struct Match {
@@ -193,14 +196,7 @@ abstract contract ZKMatches is UsingDelegation {
         _requireFieldElement(commitment);
         _validateInitialCommitment(commitment, proof);
 
-        matchId = ++_lastMatchId;
-        Match storage m = _matches[matchId];
-        m.status = Status.Open;
-        m.stake = uint128(msg.value);
-        _seats[matchId][0] = Seat({player: account, commitment: commitment});
-
-        emit MatchCreated(matchId, account, msg.value);
-        emit MatchJoined(matchId, account, 0);
+        matchId = _open(account, commitment);
     }
 
     /// @notice Take the free seat of an open match, matching its stake, which
@@ -216,6 +212,7 @@ abstract contract ZKMatches is UsingDelegation {
         if (m.status != Status.Open) {
             revert NotOpen(matchId);
         }
+        _requireJoinable(matchId);
         if (msg.value != m.stake) {
             revert WrongStake(m.stake, msg.value);
         }
@@ -233,7 +230,7 @@ abstract contract ZKMatches is UsingDelegation {
     }
 
     /// @notice The creator takes their stake back from a match nobody joined.
-    function cancelMatch(uint256 matchId, address player) external {
+    function cancelMatch(uint256 matchId, address player) external virtual {
         address account = _requireAccountForSender(player);
         Match storage m = _matches[matchId];
         if (m.status != Status.Open) {
@@ -250,16 +247,8 @@ abstract contract ZKMatches is UsingDelegation {
     /// @notice Anyone may end a match whose deadline passed: whoever was being
     ///         waited for loses. If a query was open, that is the seat that did
     ///         not answer; otherwise the turn holder.
-    function claimTimeout(uint256 matchId) external {
-        Match storage m = _matches[matchId];
-        if (m.status != Status.Active) {
-            revert NotActive(matchId);
-        }
-        if (block.timestamp <= m.deadline) {
-            revert DeadlineNotPassed(m.deadline);
-        }
-        uint8 winner = m.awaiting != 0 ? m.turnSeat : _otherSeat(m.turnSeat);
-        _finish(matchId, winner, true);
+    function claimTimeout(uint256 matchId) external virtual {
+        _claimTurnTimeout(matchId);
     }
 
     /// @notice Withdraw winnings and refunds. Only the player, never a
@@ -329,6 +318,17 @@ abstract contract ZKMatches is UsingDelegation {
         return true;
     }
 
+    /// @notice Revert if the open `matchId` may not be joined, for a reason of
+    ///         the game's own (an offer that ran out). Always joinable by
+    ///         default.
+    function _requireJoinable(uint256 matchId) internal view virtual {}
+
+    /// @notice The moment every deadline of `matchId` set now is counted from:
+    ///         now, unless its clock has not started yet.
+    function _clockFrom(uint256) internal view virtual returns (uint64) {
+        return uint64(block.timestamp);
+    }
+
     /// @notice How many turns `matchId` lasts at most; 0, the default, for no
     ///         limit. When the last turn ends (the moment the next one would
     ///         start), the match ends with {_outcomeAtTurnLimit}. Everything
@@ -361,6 +361,34 @@ abstract contract ZKMatches is UsingDelegation {
     // ------------------------------------------------------------------------
     // HELPERS: what a game's actions call
     // ------------------------------------------------------------------------
+
+    /// @notice Open a match for `account`, with the stake it sent.
+    function _open(
+        address account,
+        bytes32 commitment
+    ) internal returns (uint256 matchId) {
+        matchId = ++_lastMatchId;
+        Match storage m = _matches[matchId];
+        m.status = Status.Open;
+        m.stake = uint128(msg.value);
+        _seats[matchId][0] = Seat({player: account, commitment: commitment});
+
+        emit MatchCreated(matchId, account, msg.value);
+        emit MatchJoined(matchId, account, 0);
+    }
+
+    /// @notice {claimTimeout} for a match in play.
+    function _claimTurnTimeout(uint256 matchId) internal {
+        Match storage m = _matches[matchId];
+        if (m.status != Status.Active) {
+            revert NotActive(matchId);
+        }
+        if (block.timestamp <= m.deadline) {
+            revert DeadlineNotPassed(m.deadline);
+        }
+        uint8 winner = m.awaiting != 0 ? m.turnSeat : _otherSeat(m.turnSeat);
+        _finish(matchId, winner, true);
+    }
 
     /// @notice The seat whose turn it is, if `player` is its occupant and the
     ///         sender may act for them, no query is pending and the turn has
@@ -432,7 +460,7 @@ abstract contract ZKMatches is UsingDelegation {
             revert QueryPending(matchId);
         }
         m.awaiting = seats;
-        m.deadline = uint64(block.timestamp) + responseDuration;
+        m.deadline = _clockFrom(matchId) + responseDuration;
         emit QueryOpened(matchId, seats, m.deadline);
     }
 
@@ -443,7 +471,7 @@ abstract contract ZKMatches is UsingDelegation {
         m.awaiting &= ~(uint8(1) << seat);
         emit QueryAnswered(matchId, seat);
         if (m.awaiting == 0) {
-            m.deadline = uint64(block.timestamp) + turnDuration;
+            m.deadline = _clockFrom(matchId) + turnDuration;
         }
     }
 
@@ -533,12 +561,12 @@ abstract contract ZKMatches is UsingDelegation {
         }
     }
 
-    function _startTurn(uint256 matchId, uint8 seat) private {
+    function _startTurn(uint256 matchId, uint8 seat) internal {
         Match storage m = _matches[matchId];
         m.turn += 1;
         m.turnSeat = seat;
         m.actionPoints = _actionPointsAtTurnStart(matchId, seat);
-        m.deadline = uint64(block.timestamp) + turnDuration;
+        m.deadline = _clockFrom(matchId) + turnDuration;
         emit TurnStarted(matchId, m.turn, seat, m.actionPoints, m.deadline);
     }
 

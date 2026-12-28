@@ -2,6 +2,7 @@
 // browser profiles that share nothing, the second one a phone that opens the invite.
 //
 //   node scripts/playtest-match.mjs https://duel.etherplay.io [folder for screenshots]
+//   LATER=1 node scripts/playtest-match.mjs ...          they agree on a time first
 //   PHONE=webkit node scripts/playtest-match.mjs ...     the phone runs Safari's engine
 //
 // It fails on a page error or a step that does not come, and prints how long each
@@ -100,29 +101,73 @@ async function act(p, what, click) {
 
 let a, b;
 try {
-  a = await person("desktop", { viewport: { width: 1280, height: 800 } });
+  a = await person("desktop", {
+    viewport: { width: 1280, height: 800 },
+    timezoneId: "Europe/London",
+    locale: "en-GB",
+  });
   b = await person(
     "phone",
     iphone
       ? devices["iPhone 13"]
-      : { ...devices["Pixel 7"], viewport: { width: 360, height: 740 } },
+      : {
+          timezoneId: "Europe/Paris",
+          locale: "en-GB",
+          ...devices["Pixel 7"],
+          viewport: { width: 360, height: 740 },
+        },
     phones,
   );
 
   await open(a, `${site}/duel/`);
   await button(a, "Tap a room to hide in").waitFor(LONG);
   await shot(a, "1-lobby");
-  await room(a, 5).click();
-  await act(a, "create", () => button(a, "Hide in the Galley").click());
+  const later = !!process.env.LATER;
+  if (later) {
+    await button(a, "Pick times").click();
+    await shot(a, "1-offer");
+    await act(a, "offer", () => button(a, "Get the link").click());
+  } else {
+    await room(a, 5).click();
+    await act(a, "create", () => button(a, "Hide in the Galley").click());
+  }
   const link = (await a.page.getByTestId("invite").textContent(LONG)).trim();
   console.log("invite", link);
   await shot(a, "2-invite");
 
   await open(b, link);
-  await button(b, "Tap a room to hide in").waitFor(LONG);
-  await shot(b, "2-invited");
-  await room(b, 7).click();
-  await act(b, "join", () => button(b, "Hide in the Cargo Hold").click());
+  if (later) {
+    // seven in the evening in London is eight in Paris
+    const time = b.page.getByRole("button", { name: /20:30$/ }).nth(1);
+    await time.waitFor(LONG);
+    await time.click();
+    await shot(b, "2-times");
+    await act(b, "accept", () =>
+      b.page.getByRole("button", { name: /^Play .* at 20:30$/ }).click(),
+    );
+    await b.page
+      .getByTestId("agreed")
+      .filter({ hasText: "20:30" })
+      .waitFor(LONG);
+    await a.page
+      .getByTestId("agreed")
+      .filter({ hasText: "19:30" })
+      .waitFor(LONG);
+    await shot(b, "2-agreed");
+    await shot(a, "2-agreed");
+    // a closed page changes nothing
+    await open(b, link);
+    await room(b, 7).click();
+    await act(b, "hide", () => button(b, "Hide in the Cargo Hold").click());
+    await shot(b, "2-hidden");
+    await room(a, 5).click();
+    await act(a, "hide", () => button(a, "Hide in the Galley").click());
+  } else {
+    await button(b, "Tap a room to hide in").waitFor(LONG);
+    await shot(b, "2-invited");
+    await room(b, 7).click();
+    await act(b, "join", () => button(b, "Hide in the Cargo Hold").click());
+  }
   const status = (p, text) =>
     p.page.getByTestId("status").filter({ hasText: text }).waitFor(LONG);
   const news = (p, text) =>

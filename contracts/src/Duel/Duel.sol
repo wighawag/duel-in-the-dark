@@ -2,6 +2,7 @@
 pragma solidity ^0.8.28;
 
 import {ZKMatches} from "../zk-game/ZKMatches.sol";
+import {ScheduledMatches} from "./ScheduledMatches.sol";
 import {IZKVerifier} from "../zk-game/IZKVerifier.sol";
 import {Proxied} from "@rocketh/proxy/solc_0_8/ERC1967/Proxied.sol";
 
@@ -28,7 +29,7 @@ import {Proxied} from "@rocketh/proxy/solc_0_8/ERC1967/Proxied.sol";
 ///
 /// The verifier's public inputs are `[state, next]`, each the 16 fields of
 /// {State} in declaration order (see `_stateInputs`).
-contract Duel is ZKMatches, Proxied {
+contract Duel is ScheduledMatches, Proxied {
     uint8 public constant ACTION_POINTS = 2;
 
     // phases, as in circuits/duel/src/lib.nr

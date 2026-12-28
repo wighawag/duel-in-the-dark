@@ -61,3 +61,4 @@ web/e2e/tests/faucet.e2e.ts                the first thing a player pays for her
 web/test/lib/app-world.ts                  the world deploys the verifiers and Duel
 web/test/routes/zk/inRange.test.ts         the contracts package under this repo's name
 web/.env                                   the default of PUBLIC_GUEST_FAUCET_API (guest play, routes/duel/lib/guest.ts): SvelteKit refuses a build that lacks a declared variable
+contracts/src/zk-game/ZKMatches.sol        three seams for matches that start at an agreed time (contracts/src/Duel/ScheduledMatches.sol): `_clockFrom`, `_requireJoinable`, and the Agreed status. Any match game would want them: to move to template-zk-game with that contract

@@ -34,8 +34,16 @@ export type MatchRole = {
 	seat: number | undefined;
 	/** an open match this player could join (joining connects whoever is not) */
 	canJoin: boolean;
-	/** the creator of an open match, who can still cancel it */
+	/** an open match with times to pick from, for whoever is not its creator */
+	canAccept: boolean;
+	/** an open match whose link ran out */
+	expired: boolean;
+	/** an open match its creator can cancel, or an agreed one before its notice */
 	canCancel: boolean;
+	/** a time is agreed, and this player has yet to hide */
+	mustPlace: boolean;
+	/** a time is agreed: who has hidden */
+	placed?: {me: boolean; them: boolean};
 	/** this player may spend action points or end the turn */
 	myTurn: boolean;
 	/** this player's Remote Charge must go off before anything else */
@@ -76,20 +84,35 @@ export function roleIn(
 	const mine = seatOf(match, player);
 	const b = match.board;
 	const active = match.status === 'Active';
-	const timedOut = active && nowSeconds > match.deadline;
+	const {startsAt, joinBefore, notice, windows} = match.schedule;
+	const agreed = match.status === 'Agreed';
+	const open = match.status === 'Open';
+	// a place not taken in time ends an agreed match as a turn not taken does
+	const due = agreed ? startsAt + match.turnDuration : match.deadline;
+	const timedOut = (active || agreed) && nowSeconds > due;
+	const expired = open && joinBefore !== 0 && nowSeconds > joinBefore;
+	const hidden = match.seats.map((s) => !/^0x0+$/.test(s.commitment));
 	const live = active && !timedOut;
 	const actorIsMe = mine !== undefined && mine === b.actor;
 	const responderIsMe = mine !== undefined && mine !== b.actor;
 	const shotPending =
 		active && (b.phase === PHASE.SHOT || b.phase === PHASE.MOVE_AFTER_SHOT);
-	const due = chargeDue(b);
+	const mustFire = chargeDue(b);
 	const drawn = match.status === 'Finished' && match.winner === NO_WINNER;
 	return {
 		seat: mine,
-		canJoin: match.status === 'Open' && mine === undefined,
-		canCancel: match.status === 'Open' && mine === 0,
-		myTurn: live && actorIsMe && b.phase === PHASE.PLAY && !due,
-		mustFireCharge: live && actorIsMe && b.phase === PHASE.PLAY && due,
+		canJoin: open && !expired && mine === undefined && windows.length === 0,
+		canAccept: open && mine === undefined && windows.length > 0,
+		expired,
+		canCancel:
+			(open && mine === 0) ||
+			(agreed && mine !== undefined && nowSeconds + notice <= startsAt),
+		mustPlace: agreed && !timedOut && mine !== undefined && !hidden[mine],
+		...(agreed && mine !== undefined
+			? {placed: {me: hidden[mine], them: hidden[1 - mine]}}
+			: {}),
+		myTurn: live && actorIsMe && b.phase === PHASE.PLAY && !mustFire,
+		mustFireCharge: live && actorIsMe && b.phase === PHASE.PLAY && mustFire,
 		mustMoveAfterShot: live && actorIsMe && b.phase === PHASE.MOVE_AFTER_SHOT,
 		mustAnswer: live && responderIsMe && isQuery(b.phase),
 		waitingForAnswer: active && actorIsMe && isQuery(b.phase),
@@ -101,7 +124,7 @@ export function roleIn(
 			mine !== undefined &&
 			mine !== match.winner,
 		drawn,
-		secondsLeft: Math.max(0, match.deadline - nowSeconds),
+		secondsLeft: Math.max(0, due - nowSeconds),
 		myHits: mine === undefined ? 0 : b.hits[mine],
 		theirHits: mine === undefined ? 0 : b.hits[1 - mine],
 		...(shotPending
@@ -116,6 +139,7 @@ export {LIVES, ROOM_NAMES};
 export function isMyMove(role: MatchRole): boolean {
 	return (
 		role.myTurn ||
+		role.mustPlace ||
 		role.mustAnswer ||
 		role.mustMoveAfterShot ||
 		role.mustFireCharge
@@ -164,7 +188,12 @@ export function resultLine(
 	const b = match.board;
 	if (role.seat === undefined)
 		return role.drawn ? '' : `Player ${match.winner + 1} won`;
-	if (role.drawn) return 'Equal hits at the turn limit';
+	if (role.drawn)
+		return ending?.byTimeout
+			? 'Nobody came in time'
+			: 'Equal hits at the turn limit';
+	if (ending?.byTimeout && b.turn === 0)
+		return role.won ? 'They did not come' : 'You did not come';
 	if (ending?.byTimeout)
 		return role.won ? 'They ran out of time' : 'You ran out of time';
 	if (b.phase === PHASE.OVER) return 'Two hits';
@@ -450,8 +479,11 @@ export function statusLine(
 	role: MatchRole,
 	mode: PickMode = 'none',
 ): string {
-	if (match.status === 'Open')
+	if (match.status === 'Open') {
+		if (role.expired) return 'This link ran out';
+		if (role.canAccept) return 'Pick a time to play';
 		return role.canCancel ? 'Send the link' : 'Choose where to hide';
+	}
 	if (match.status === 'Cancelled') return 'Cancelled';
 	if (match.status === 'Finished')
 		return role.won
@@ -462,6 +494,10 @@ export function statusLine(
 					? 'A tie'
 					: 'Match over';
 	if (role.timedOut) return 'Time is up';
+	if (match.status === 'Agreed') {
+		if (role.mustPlace) return 'Choose where to hide';
+		return role.placed ? 'Waiting for them to hide…' : 'Taken by two others';
+	}
 	if (role.mustAnswer) {
 		if (mode === 'reveal') return 'They listen. Tap a room next to you';
 		if (mode === 'flee') return 'Hit! Tap a room to escape to';

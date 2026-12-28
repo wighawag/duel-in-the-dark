@@ -19,17 +19,23 @@ export function invitedMatch(search: string): bigint | undefined {
 export async function shareInvite(
 	link: string,
 	browser: Pick<Navigator, 'share' | 'clipboard' | 'maxTouchPoints'>,
+	/** said with it */
+	text?: string,
 ): Promise<'shared' | 'copied' | 'failed'> {
 	if (browser.maxTouchPoints > 0 && typeof browser.share === 'function') {
 		try {
-			await browser.share({title: 'Duel in the Dark', url: link});
+			await browser.share({
+				title: 'Duel in the Dark',
+				url: link,
+				...(text ? {text} : {}),
+			});
 			return 'shared';
 		} catch {
 			// dismissed, or refused: the clipboard is still worth a try
 		}
 	}
 	try {
-		await browser.clipboard.writeText(link);
+		await browser.clipboard.writeText(text ? `${text}\n${link}` : link);
 		return 'copied';
 	} catch {
 		return 'failed';
