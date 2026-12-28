@@ -89,4 +89,18 @@ describe('gas headroom on zk-game sends', () => {
 		expect(result).toEqual({status: 'submitted', hash: '0x01'});
 		expect(sent.map((r) => r.gas)).toEqual([1_100_000n]);
 	});
+
+	it('neither estimates nor changes a gas it is given', async () => {
+		const {deps: d, sent} = deps(1_000_000n);
+		const never = async () => {
+			throw new Error('estimated');
+		};
+		const result = await sendAsSigner(
+			{...d, balanceCheck: {ensureCanAfford: never}} as unknown as SendDeps,
+			'End the match',
+			() => ({...(build() as object), gas: 300_000n}) as never,
+		);
+		expect(result).toEqual({status: 'submitted', hash: '0x01'});
+		expect(sent.map((r) => r.gas)).toEqual([300_000n]);
+	});
 });

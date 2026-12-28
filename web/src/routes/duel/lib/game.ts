@@ -443,6 +443,8 @@ export function createDuelGame(
 					...contract(),
 					functionName: 'claimTimeout',
 					args: [match.id],
+					// about 80,000; not estimated (see WriteRequest)
+					gas: 300_000n,
 				}));
 			});
 		},

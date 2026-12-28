@@ -51,11 +51,17 @@ export type SendDeps = Pick<
  * view); the ARGUMENTS are only loosely checked, because the type is a union
  * over every function. The tests that send each call are what pin them down.
  * `value` for payable calls.
+ *
+ * `gas` for a call that must not be estimated, which skips the balance check
+ * that estimates it: one that is right only because time has passed. A node
+ * estimates at its latest block's time, and a chain that makes blocks only when
+ * there are transactions (playnet) may have none since, so it would answer that
+ * the deadline is still ahead, for ever.
  */
 export type WriteRequest<TAbi extends Abi> = ContractFunctionParameters<
 	TAbi,
 	'nonpayable' | 'payable'
-> & {value?: bigint};
+> & {value?: bigint; gas?: bigint};
 
 type ContractRequest = Extract<
 	Parameters<Context['balanceCheck']['ensureCanAfford']>[0],
@@ -136,10 +142,20 @@ export async function sendAsSigner<TAbi extends Abi>(
 			signer: executor.address,
 			resume: {action},
 		});
+		const built = build(player);
+		if (built.gas !== undefined) {
+			return {
+				status: 'submitted',
+				hash: await executor.client.writeContract({
+					...built,
+					account: executor.account,
+				} as unknown as Parameters<typeof executor.client.writeContract>[0]),
+			};
+		}
 		const request = await deps.balanceCheck.ensureCanAfford(
 			{
 				contract: {
-					...build(player),
+					...built,
 					account: executor.account,
 				} as unknown as ContractRequest,
 			},
