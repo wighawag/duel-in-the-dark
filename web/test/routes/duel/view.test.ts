@@ -2,12 +2,10 @@ import {describe, it, expect} from 'vitest';
 import {ACTION, PHASE, type Hidden} from 'duel-in-the-dark-circuits/duel';
 import {
 	actionsFor,
-	gearLine,
 	pickModeFor,
 	queryOf,
 	resultLine,
 	roleIn,
-	sealedNow,
 	shipView,
 	statusLine,
 	turnLine,
@@ -16,7 +14,6 @@ import {
 import {
 	describe as describeEntry,
 	historyOf,
-	sightingLine,
 	sightingOf,
 	type ActedEvent,
 } from '../../../src/routes/duel/lib/history';
@@ -229,10 +226,6 @@ describe('the ship', () => {
 		expect(kinds(shipView({match: sealed, me: at(2), mode: 'none'}))[8]).toBe(
 			'sealed',
 		);
-		expect(sealedNow(sealed)).toBe(8);
-		expect(sealedNow(match({}, {sealedRoom: 8, sealedTurn: 1, turn: 3}))).toBe(
-			undefined,
-		);
 	});
 
 	it('offers the rooms in sight to shoot, its own included', () => {
@@ -255,26 +248,30 @@ describe('the ship', () => {
 	it('offers the answers a listen allows, and the way out of a purge', () => {
 		const listen = match({awaiting: 2}, {phase: PHASE.LISTEN});
 		const role = roleIn(listen, B, 0);
-		expect(pickModeFor(listen, role, 'move', at(7))).toBe('reveal');
+		expect(pickModeFor(listen, role, undefined, at(7))).toBe('reveal');
 		expect(
 			pickable(shipView({match: listen, me: at(7), mode: 'reveal'})),
 		).toEqual([4, 5, 6, 8]);
 		const tracker = match({awaiting: 2}, {phase: PHASE.TRACKER});
-		expect(pickModeFor(tracker, roleIn(tracker, B, 0), 'move', at(2))).toBe(
+		expect(pickModeFor(tracker, roleIn(tracker, B, 0), undefined, at(2))).toBe(
 			'none',
 		);
-		expect(pickModeFor(tracker, roleIn(tracker, B, 0), 'move', at(6))).toBe(
+		expect(pickModeFor(tracker, roleIn(tracker, B, 0), undefined, at(6))).toBe(
 			'reveal',
 		);
 		const purge = match(
 			{awaiting: 2},
 			{phase: PHASE.PURGE, sealedRoom: 8, sealedTurn: 1},
 		);
-		expect(pickModeFor(purge, roleIn(purge, B, 0), 'move', at(8))).toBe('flee');
+		expect(pickModeFor(purge, roleIn(purge, B, 0), undefined, at(8))).toBe(
+			'flee',
+		);
 		expect(pickable(shipView({match: purge, me: at(8), mode: 'flee'}))).toEqual(
 			[3, 6, 7],
 		);
-		expect(pickModeFor(purge, roleIn(purge, B, 0), 'move', at(6))).toBe('none');
+		expect(pickModeFor(purge, roleIn(purge, B, 0), undefined, at(6))).toBe(
+			'none',
+		);
 	});
 
 	it('offers every room to start in, and marks the one picked', () => {
@@ -311,41 +308,61 @@ describe('the ship', () => {
 		expect(queryOf(match(), roleIn(match(), A, 0))).toBe(undefined);
 	});
 
-	it('picks by intent, and forces the move after a shot', () => {
+	it('forces the move after a shot, and asks which trap a third replaces', () => {
 		const m = match();
-		expect(pickModeFor(m, roleIn(m, A, 0), 'shoot', at(1))).toBe('shoot');
-		const one = match({}, {ap: 1});
-		expect(pickModeFor(one, roleIn(one, A, 0), 'shoot', at(1))).toBe('none');
-		expect(pickModeFor(one, roleIn(one, A, 0), 'move', at(1))).toBe('move');
+		expect(pickModeFor(m, roleIn(m, A, 0), undefined, at(1))).toBe('none');
 		const after = match({}, {phase: PHASE.MOVE_AFTER_SHOT, ap: 0, argA: 4});
-		expect(pickModeFor(after, roleIn(after, A, 0), 'shoot', at(4))).toBe(
+		expect(pickModeFor(after, roleIn(after, A, 0), undefined, at(4))).toBe(
 			'move',
 		);
-		expect(pickModeFor(m, roleIn(m, B, 0), 'move', at(1))).toBe('none');
+		const two = at(1, [3, 6]);
+		expect(pickModeFor(m, roleIn(m, A, 0), 'replace', two)).toBe('replace');
+		expect(pickModeFor(m, roleIn(m, B, 0), 'replace', two)).toBe('none');
 	});
 
-	it('says where things stand', () => {
+	it('marks what is known, and what each room is to the one stood in', () => {
+		const rooms = shipView({
+			me: at(1, [3, 0], 6),
+			mode: 'none',
+			seen: 4,
+			movesSince: 2,
+			near: 7,
+		});
+		const of = (n: number) => rooms.find((r) => r.room === n)!;
+		expect([1, 3, 4, 6, 7].map((n) => of(n).marks.join())).toEqual([
+			'YOU',
+			'TRAP',
+			'THEM 2 MOVES AGO',
+			'BOMB',
+			'NEXT TO THEM',
+		]);
+		// Cryo Bay: a corridor to the Galley without sight, and sight of the
+		// Gantry, which has none of it
+		expect(of(5)).toMatchObject({canMove: true, canShoot: false});
+		expect(of(4)).toMatchObject({
+			canMove: false,
+			canShoot: true,
+			seesMe: false,
+		});
+		expect(of(2)).toMatchObject({canMove: true, canShoot: true, seesMe: true});
+	});
+
+	it('says what to do now, in a few words', () => {
+		const line = (m: MatchSummary, who: string, me: Hidden) => {
+			const role = roleIn(m, who, 0);
+			return statusLine(m, role, pickModeFor(m, role, undefined, me));
+		};
 		const shot = match(
 			{awaiting: 2},
 			{phase: PHASE.SHOT, ap: 0, argA: 4, argB: 7},
 		);
-		expect(statusLine(shot, roleIn(shot, B, 0))).toBe(
-			'Shot from the Observation Gantry into the Cargo Hold: answer it.',
-		);
-		expect(statusLine(match(), roleIn(match(), A, 0))).toBe(
-			'Your turn: 2 action points left.',
-		);
+		expect(line(shot, B, at(7))).toBe('They shot into the Cargo Hold');
+		expect(line(match(), A, at(1))).toBe('Your turn. Tap a room');
+		expect(line(match(), B, at(1))).toBe('Their turn…');
 		const listen = match({awaiting: 2}, {phase: PHASE.LISTEN});
-		expect(statusLine(listen, roleIn(listen, B, 0))).toBe(
-			'They are listening: name a room next to yours: answer it.',
-		);
+		expect(line(listen, B, at(1))).toBe('They listen. Tap a room next to you');
 		const due = match({}, {armed: 1, turn: 3, acted: 1});
-		expect(statusLine(due, roleIn(due, A, 0))).toBe(
-			'Your Remote Charge goes off before anything else.',
-		);
-		expect(gearLine(at(2, [3, 0], 6))).toBe(
-			'Your traps: the Science Lab. Your Remote Charge is in the Mess Hall.',
-		);
+		expect(line(due, A, at(1))).toBe('Your bomb goes off');
 	});
 });
 
@@ -406,9 +423,6 @@ describe('the history', () => {
 		expect(sightingOf(historyOf(shot), 0)).toEqual({room: 4, movesSince: 0});
 		const moved = historyOf([...shot, ev(1, ACTION.FORCED_MOVE, PHASE.PLAY)]);
 		expect(sightingOf(moved, 0)).toMatchObject({room: 4, movesSince: 1});
-		expect(sightingLine(sightingOf(moved, 0))).toBe(
-			'They were last seen in the Observation Gantry, 1 move ago.',
-		);
 		const heard = historyOf([
 			ev(0, ACTION.LISTEN, PHASE.LISTEN),
 			ev(1, ACTION.ANSWER, PHASE.PLAY, 0, 6),
@@ -425,7 +439,6 @@ describe('the history', () => {
 		]);
 		expect(sightingOf(purged, 0)).toEqual({room: 8, movesSince: 1});
 		expect(sightingOf(purged, 1)).toEqual({room: 1, movesSince: 0});
-		expect(sightingLine({movesSince: 0})).toBe(undefined);
 	});
 });
 
@@ -444,20 +457,12 @@ describe('the turn limit', () => {
 			const m = match({}, {turn, actor});
 			return turnLine(m, roleIn(m, who, 0));
 		};
-		expect(line(7, 0, A)).toBe('Turn 7 of 30.');
-		expect(line(28, 1, B)).toBe('Turn 28 of 30.');
-		expect(line(29, 0, A)).toBe('Turn 29 of 30: your last turn.');
-		expect(line(29, 0, B)).toBe(
-			'Turn 29 of 30: their last turn. You have one more.',
-		);
-		expect(line(30, 1, B)).toBe(
-			'Turn 30 of 30: your last turn. The match ends with it: fewer hits taken wins.',
-		);
-		expect(line(30, 1, A)).toBe(
-			'Turn 30 of 30: their last turn. The match ends with it: fewer hits taken wins.',
-		);
+		expect(line(7, 0, A)).toBe('Turn 7/30');
+		expect(line(28, 1, B)).toBe('Turn 28/30');
+		expect(line(29, 0, A)).toBe('Turn 29/30, your last');
+		expect(line(29, 0, B)).toBe('Turn 29/30, their last');
 		const unlimited = match({maxTurns: 0}, {turn: 99});
-		expect(turnLine(unlimited, roleIn(unlimited, A, 0))).toBe('Turn 99.');
+		expect(turnLine(unlimited, roleIn(unlimited, A, 0))).toBe('Turn 99');
 	});
 
 	it('labels a Remote Charge that would never go off', () => {
@@ -485,32 +490,25 @@ describe('the turn limit', () => {
 			const m = match({status: 'Finished', winner}, {hits, phase, turn: 30});
 			return [A, B].map((p) => resultLine(m, roleIn(m, p, 0), ending));
 		};
-		expect(done(0, [0, 2], PHASE.OVER)).toEqual([
-			'You won: two hits.',
-			'You lost: two hits.',
-		]);
+		expect(done(0, [0, 2], PHASE.OVER)).toEqual(['Two hits', 'Two hits']);
+		const limit = 'Fewer hits at the turn limit';
 		expect(done(0, [0, 1], PHASE.PLAY, {winner: 0, byTimeout: false})).toEqual([
-			'You won on hits at the turn limit: they took 1, you 0.',
-			'You lost on hits at the turn limit: you took 1, they 0.',
+			limit,
+			limit,
 		]);
 		expect(done(1, [0, 1], PHASE.SHOT, {winner: 1, byTimeout: true})).toEqual([
-			'You lost: you ran out of time.',
-			'You won: they ran out of time.',
+			'You ran out of time',
+			'They ran out of time',
 		]);
+		const tie = 'Equal hits at the turn limit';
 		expect(
 			done(NO_WINNER, [1, 1], PHASE.PLAY, {
 				winner: NO_WINNER,
 				byTimeout: false,
 			}),
-		).toEqual([
-			'A tie at the turn limit (1 to 1 hits): both stakes refunded.',
-			'A tie at the turn limit (1 to 1 hits): both stakes refunded.',
-		]);
-		// before the event is read, a win at the limit is still a win
-		expect(done(0, [0, 1], PHASE.PLAY)).toEqual([
-			'You won the pot.',
-			'You lost.',
-		]);
+		).toEqual([tie, tie]);
+		// not said before the event that tells it is read
+		expect(done(0, [0, 1], PHASE.PLAY)).toEqual(['', '']);
 	});
 
 	it('never reads a draw as a loss', () => {
@@ -518,7 +516,7 @@ describe('the turn limit', () => {
 		for (const p of [A, B]) {
 			const r = roleIn(m, p, 0);
 			expect([r.drawn, r.won, r.lost]).toEqual([true, false, false]);
-			expect(statusLine(m, r)).toContain('A tie');
+			expect(statusLine(m, r)).toBe('A tie');
 		}
 	});
 });

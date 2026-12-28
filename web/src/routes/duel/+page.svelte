@@ -14,25 +14,25 @@
 	import {inviteLink, invitedMatch, shareInvite} from './lib/invite';
 	import {activityLine, isBusy} from './lib/activity';
 	import {createDuelGame, type MatchSummary} from './lib/game';
+	import Hud from './Hud.svelte';
+	import RoomPanel from './RoomPanel.svelte';
+	import {roomActions, type RoomActionId} from './lib/actions';
+	import {forcedStep, latestNews} from './lib/news';
 	import {
-		LIVES,
 		ROOM_NAMES,
 		actionsFor,
-		clock,
 		isMyMove,
-		gearLine,
 		pickModeFor,
 		queryOf,
 		resultLine,
 		roleIn,
 		seatOf,
-		sealedNow,
 		shipView,
 		statusLine,
 		turnLine,
 		type Intent,
 	} from './lib/view';
-	import {describe, sightingLine, sightingOf} from './lib/history';
+	import {describe, sightingOf} from './lib/history';
 
 	const context = getAppContext();
 	const faucetApi = resolveURLForThisPage(PUBLIC_GUEST_FAUCET_API);
@@ -50,8 +50,9 @@
 		return () => clearInterval(timer);
 	});
 
-	let pickedRoom = $state(1);
-	let intent = $state<Intent>('move');
+	/** the room looked at: where to start, or what to act on */
+	let pickedRoom = $state<number | undefined>(undefined);
+	let intent = $state<Intent | undefined>(undefined);
 	let stake = $state('0.01');
 	let selectedId = $state<bigint | undefined>(undefined);
 	let shared = $state<'shared' | 'copied' | 'failed' | undefined>(undefined);
@@ -84,6 +85,8 @@
 			: 'start',
 	);
 	let sighting = $derived(sightingOf($history, role?.seat));
+	// in a match, one's own room unless another is looked at
+	let looked = $derived(pickedRoom ?? me?.room);
 	let rooms = $derived(
 		shipView({
 			match: selected,
@@ -91,15 +94,72 @@
 			mode,
 			query: selected && role ? queryOf(selected, role) : undefined,
 			seen: sighting.room,
+			movesSince: sighting.movesSince,
 			near: sighting.near,
-			selected: mode === 'start' ? pickedRoom : undefined,
+			selected: looked,
 		}),
 	);
-	let sealed = $derived(selected ? sealedNow(selected) : undefined);
+	let actions = $derived(
+		selected && role?.myTurn && can && me && looked && mode === 'none'
+			? roomActions({match: selected, can, me, room: looked})
+			: [],
+	);
+	let news = $derived(latestNews($history, role?.seat));
+	let headline = $derived(
+		selected && role ? statusLine(selected, role, mode) : '',
+	);
 
-	function pick(room: number) {
-		if (!selected || mode === 'start') pickedRoom = room;
-		else game.pick(selected, mode, room);
+	// What leaves no choice is done for a guest, once: nothing here can open a
+	// wallet. When it fails the button is still there.
+	let forced = $derived(
+		selected && role ? forcedStep(selected, role, me) : undefined,
+	);
+	let tried = '';
+	$effect(() => {
+		if (!guest || busy || !forced || forced.key === tried) return;
+		tried = forced.key;
+		doForced();
+	});
+	function doForced() {
+		if (!selected || !forced) return;
+		if (forced.kind === 'answer') game.answer(selected);
+		else game.fireCharge(selected);
+	}
+
+	async function pick(room: number) {
+		const choosing = rooms.find((r) => r.room === room)?.pickable;
+		if (!selected || mode === 'start' || mode === 'none' || !choosing) {
+			pickedRoom = room;
+			return;
+		}
+		intent = undefined;
+		pickedRoom = undefined;
+		await game.pick(selected, mode, room);
+	}
+
+	async function act(id: RoomActionId) {
+		if (!selected || !looked) return;
+		if (id === 'setTrap' && can?.setTrapReplaces) {
+			intent = 'replace';
+			return;
+		}
+		const room = looked;
+		pickedRoom = undefined;
+		switch (id) {
+			case 'move':
+			case 'shoot':
+			case 'detonate':
+			case 'remoteCharge':
+				return game[id](selected, room);
+			default:
+				return game[id](selected);
+		}
+	}
+
+	function open(id: bigint | undefined) {
+		selectedId = id;
+		pickedRoom = undefined;
+		intent = undefined;
 	}
 
 	function label(m: MatchSummary) {
@@ -107,12 +167,19 @@
 		return guest ? head : `${head} · ${formatEther(m.stake)} ETH`;
 	}
 
+	async function join(m: MatchSummary) {
+		if (!pickedRoom) return;
+		await game.join(m, pickedRoom);
+		pickedRoom = undefined;
+	}
+
 	async function create() {
+		if (!pickedRoom) return;
 		const id = await game.create(
 			pickedRoom,
 			guest ? 0n : parseEther(stake || '0'),
 		);
-		if (guest && id !== undefined) selectedId = id;
+		if (guest && id !== undefined) open(id);
 	}
 </script>
 
@@ -120,275 +187,192 @@
 	title={role && isMyMove(role) ? '● Your move' : 'Duel in the Dark'}
 />
 
-<section class="mx-auto flex max-w-4xl flex-col gap-3 p-3 sm:gap-6 sm:p-6">
-	{#if !selected || role?.canJoin}
-		<header class="flex flex-col gap-2">
-			{#if !guest}<h1 class="text-2xl font-semibold">Duel in the Dark</h1>{/if}
-			<p class="text-muted-foreground">
-				A duel for two on a dark ship. You are both hidden: find the other
-				player and hit them twice before they hit you twice.
-			</p>
-		</header>
-		<HowToPlay />
-	{/if}
+{#snippet hide(action: () => void, price: string)}
+	<Button
+		size="lg"
+		class="h-12 text-base"
+		disabled={busy || !pickedRoom}
+		onclick={action}
+	>
+		{pickedRoom
+			? `Hide in the ${ROOM_NAMES[pickedRoom as keyof typeof ROOM_NAMES]}${price}`
+			: 'Tap a room to hide in'}
+	</Button>
+{/snippet}
 
-	<Ship {rooms} onpick={pick} />
-
-	{#if selected && role}
-		<div class="flex flex-col gap-3 rounded-lg border p-4">
-			<div class="flex items-center justify-between">
-				<h2 class="font-medium">Match {label(selected)}</h2>
-				<Button variant="outline" onclick={() => (selectedId = undefined)}
-					>Back to lobby</Button
-				>
-			</div>
+<section
+	class="mx-auto grid max-w-5xl gap-3 p-3 md:grid-cols-[3fr_2fr] md:gap-x-8"
+>
+	<header class="flex flex-col gap-2 md:col-span-2">
+		<h1 class="sr-only">Duel in the Dark</h1>
+		{#if selected && role}
 			{#if role.seat !== undefined && selected.status !== 'Open'}
-				<p>
-					You are in the {myRoom === undefined
-						? '? (no secret in this browser)'
-						: ROOM_NAMES[myRoom as keyof typeof ROOM_NAMES]}. Hits taken: you {role.myHits}/{LIVES},
-					them {role.theirHits}/{LIVES}.
-				</p>
-				<p class="text-sm text-muted-foreground" data-testid="gear">
-					{gearLine(me)}
-					{#if sealed}The {ROOM_NAMES[sealed as keyof typeof ROOM_NAMES]} is sealed.{/if}
-					{sightingLine(sighting) ?? ''}
-				</p>
+				<Hud
+					{role}
+					points={role.myTurn ? selected.board.ap : 0}
+					turn={turnLine(selected, role)}
+				/>
 			{/if}
-			{#if selected.status === 'Active'}
-				<p class="text-sm" data-testid="turn">{turnLine(selected, role)}</p>
-			{/if}
-			<p data-testid="status">
-				{statusLine(selected, role, $ending)}
-				{#if selected.status === 'Active'}· {clock(role.secondsLeft)} left{/if}
-			</p>
-			<ActivityStatus line={status} />
-
-			{#if selected.status === 'Open'}
-				{#if role.canCancel}
-					{@const link = inviteLink(location, selected.id)}
-					<div class="flex flex-col gap-2 rounded border p-3">
-						<p>Send this link to the other player, and keep this page open:</p>
-						<p class="font-mono text-sm break-all" data-testid="invite">
-							{link}
-						</p>
-						<Button
-							onclick={async () =>
-								(shared = await shareInvite(link, navigator))}
-							>{shared === 'copied' ? 'Copied' : 'Share the link'}</Button
-						>
-						{#if shared === 'failed'}
-							<p class="text-sm">Select the link above to copy it.</p>
-						{/if}
-					</div>
-				{/if}
-				{#if role.canJoin}
-					<p>Pick the room you start in on the ship, then join.</p>
-					<Button
-						disabled={busy}
-						onclick={() => game.join(selected, pickedRoom)}
+			<div
+				class="flex min-h-18 flex-col items-center justify-center rounded-lg px-3 py-2 text-center {isMyMove(
+					role,
+				)
+					? 'bg-sky-950'
+					: 'bg-zinc-900'}"
+			>
+				<p class="text-xl leading-tight font-bold" data-testid="status">
+					{headline}
+				</p>
+				{#if status}
+					<ActivityStatus line={status} />
+				{:else if selected.status === 'Finished'}
+					<p>{resultLine(selected, role, $ending)}</p>
+				{:else if news && !role.mustAnswer}
+					<p
+						data-testid="news"
+						class={{
+							good: 'font-semibold text-emerald-300',
+							bad: 'font-semibold text-red-400',
+							plain: 'text-zinc-300',
+						}[news.tone]}
 					>
-						Join, starting in the {ROOM_NAMES[
-							pickedRoom as keyof typeof ROOM_NAMES
-						]}{guest ? '' : ` (${formatEther(selected.stake)} ETH)`}
-					</Button>
+						{news.text}
+					</p>
+				{/if}
+			</div>
+		{:else}
+			<p class="text-center text-xl font-bold">
+				Hide. Find them. Hit them twice.
+			</p>
+		{/if}
+	</header>
+
+	<div class="flex flex-col gap-1">
+		<Ship {rooms} from={looked} onpick={pick} />
+	</div>
+
+	<div class="flex flex-col gap-3">
+		{#if selectedId !== undefined && !selected && $view.step !== 'Loaded'}
+			<p class="flex items-center gap-2"><Spinner /> Opening the match…</p>
+		{:else}
+			{#if looked && mode !== 'reveal' && mode !== 'flee' && mode !== 'replace' && selected?.status !== 'Finished' && !role?.canCancel}
+				<RoomPanel
+					room={looked}
+					mine={looked === me?.room}
+					{actions}
+					{busy}
+					onact={act}
+				/>
+			{/if}
+
+			{#if selected && role}
+				{#if role.canJoin}
+					{@render hide(
+						() => join(selected),
+						guest ? '' : ` (${formatEther(selected.stake)} ETH)`,
+					)}
 				{:else if role.canCancel}
+					{@const link = inviteLink(location, selected.id)}
 					<Button
-						variant="outline"
+						size="lg"
+						class="h-12 text-base"
+						onclick={async () => (shared = await shareInvite(link, navigator))}
+						>{shared === 'copied' ? 'Link copied' : 'Share the link'}</Button
+					>
+					<p
+						class="text-center font-mono text-xs break-all select-all"
+						data-testid="invite"
+					>
+						{link}
+					</p>
+					<Button
+						variant="ghost"
 						disabled={busy}
 						onclick={() => game.cancel(selected)}
-						>{guest ? 'Cancel this match' : 'Cancel and refund'}</Button
+						>{guest ? 'Cancel' : 'Cancel and refund'}</Button
 					>
 				{/if}
-			{:else if selected.status === 'Active'}
-				{#if role.myTurn && can}
-					<div class="flex flex-wrap items-center gap-2">
-						<Button
-							variant={intent === 'move' ? 'default' : 'outline'}
-							disabled={busy || !can.move}
-							onclick={() => (intent = 'move')}>Move</Button
-						>
-						<Button
-							variant={intent === 'shoot' ? 'default' : 'outline'}
-							disabled={busy || !can.shoot}
-							onclick={() => (intent = 'shoot')}>Shoot</Button
-						>
-						<Button
-							variant="outline"
-							disabled={busy || !can.listen}
-							onclick={() => game.listen(selected)}>Listen</Button
-						>
-						<Button
-							variant={intent === 'replace' ? 'default' : 'outline'}
-							disabled={busy || !can.setTrap}
-							onclick={() =>
-								can?.setTrapReplaces
-									? (intent = 'replace')
-									: game.setTrap(selected)}>Set a trap</Button
-						>
-						<Button
-							variant={intent === 'detonate' ? 'default' : 'outline'}
-							disabled={busy || !can.detonate}
-							onclick={() => (intent = 'detonate')}>Detonate</Button
-						>
-						{#if can.remoteCharge}
-							<Button
-								variant={intent === 'charge' ? 'default' : 'outline'}
-								disabled={busy}
-								onclick={() => (intent = 'charge')}
-								>Remote Charge{can.chargeNeverGoesOff
-									? ' (your last turn: it would never go off)'
-									: ''}</Button
-							>
-						{/if}
-						{#if can.coolantPurge}
-							<Button
-								variant="outline"
-								disabled={busy}
-								onclick={() => game.coolantPurge(selected)}
-								>Coolant Purge</Button
-							>
-						{/if}
-						{#if can.maintenanceChute}
-							<Button
-								variant="outline"
-								disabled={busy}
-								onclick={() => game.maintenanceChute(selected)}
-								>Maintenance Chute</Button
-							>
-						{/if}
-						{#if can.dropDown}
-							<Button
-								variant="outline"
-								disabled={busy}
-								onclick={() => game.dropDown(selected)}>Drop Down</Button
-							>
-						{/if}
-						{#if can.stimRations}
-							<Button
-								variant="outline"
-								disabled={busy}
-								onclick={() => game.stimRations(selected)}>Stim Rations</Button
-							>
-						{/if}
-						{#if can.motionTracker}
-							<Button
-								variant="outline"
-								disabled={busy}
-								onclick={() => game.motionTracker(selected)}
-								>Motion Tracker</Button
-							>
-						{/if}
-						<Button
-							variant="outline"
-							disabled={busy}
-							onclick={() => game.endTurn(selected)}>End turn</Button
-						>
-						<span class="text-sm text-muted-foreground"
-							>Move, Shoot, Detonate and Remote Charge: then click a highlighted
-							room</span
-						>
-					</div>
-				{/if}
-				{#if role.mustFireCharge}
-					<Button disabled={busy} onclick={() => game.fireCharge(selected)}
-						>Set off the Remote Charge</Button
-					>
-				{/if}
-				{#if role.mustAnswer}
-					{#if mode === 'none'}
-						<Button disabled={busy} onclick={() => game.answer(selected)}
-							>Answer (proven, truthfully)</Button
-						>
-					{:else}
-						<p class="text-sm">
-							{mode === 'reveal'
-								? 'Click the room you name (one next to yours).'
-								: 'You must move out of the Engine Room: click where to.'}
-						</p>
-					{/if}
-				{/if}
-				{#if role.timedOut}
+				{#if role.myTurn}
 					<Button
 						variant="outline"
 						disabled={busy}
-						onclick={() => game.claimTimeout(selected)}
+						onclick={() => game.endTurn(selected)}>End turn</Button
 					>
-						Deadline passed: end the match
-					</Button>
+				{/if}
+				{#if forced && !busy}
+					<Button size="lg" class="h-12 text-base" onclick={doForced}
+						>Continue</Button
+					>
+				{/if}
+				{#if role.timedOut}
+					<Button disabled={busy} onclick={() => game.claimTimeout(selected)}
+						>End the match</Button
+					>
+				{/if}
+				{#if selected.status === 'Finished' || selected.status === 'Cancelled'}
+					<Button
+						size="lg"
+						class="h-12 text-base"
+						onclick={() => open(undefined)}>New match</Button
+					>
+				{/if}
+				{#if role.seat !== undefined && selected.status === 'Active' && !me}
+					<p class="text-sm text-red-400">
+						This browser does not hold your place in this match.
+					</p>
+				{/if}
+				{#if $history.length > 0}
+					<details class="rounded-lg border p-3 text-sm">
+						<summary class="cursor-pointer font-medium">What happened</summary>
+						<ol class="mt-2 flex flex-col gap-1" data-testid="history">
+							{#each $history as entry, i (i)}
+								<li>{describe(entry, role.seat)}</li>
+							{/each}
+						</ol>
+					</details>
+				{/if}
+			{:else}
+				{#if selectedId !== undefined}
+					<p>That match is over. Start a new one:</p>
+				{/if}
+				{#if !guest}
+					<label class="flex items-center gap-3">
+						Stake (ETH)
+						<input
+							class="w-28 rounded border px-2 py-1 text-base"
+							bind:value={stake}
+						/>
+					</label>
+				{/if}
+				{@render hide(create, '')}
+				<ActivityStatus line={status} />
+				{#if listed.length > 0}
+					<div class="flex flex-col gap-2">
+						<h2 class="text-sm font-medium">
+							{guest ? 'Your matches' : 'Matches'}
+						</h2>
+						{#each listed as m (m.id)}
+							{@const r = roleIn(m, player, now)}
+							<button
+								class="rounded border px-3 py-2 text-left hover:bg-accent"
+								onclick={() => open(m.id)}
+							>
+								{label(m)}
+								{#if r.seat !== undefined && !guest}
+									· yours{/if}
+								{#if isMyMove(r)}
+									· <strong>your move</strong>{/if}
+							</button>
+						{/each}
+					</div>
 				{/if}
 			{/if}
-			{#if $history.length > 0}
-				<ol class="flex flex-col gap-1 text-sm" data-testid="history">
-					{#each $history as entry, i (i)}
-						<li>{describe(entry, role.seat)}</li>
-					{/each}
-					{#if selected.status === 'Finished'}
-						<li><strong>{resultLine(selected, role, $ending)}</strong></li>
-					{/if}
-				</ol>
-			{/if}
-		</div>
-	{:else if selectedId !== undefined && $view.step !== 'Loaded'}
-		<p class="flex items-center gap-2"><Spinner /> Opening the match…</p>
-	{:else}
-		{#if selectedId !== undefined}
-			<p>That match is not here any more. Start a new one:</p>
 		{/if}
-		<div class="flex flex-col gap-3 rounded-lg border p-4">
-			<h2 class="font-medium">New match</h2>
-			<p>
-				Pick your starting room on the ship (now: the {ROOM_NAMES[
-					pickedRoom as keyof typeof ROOM_NAMES
-				]}){guest
-					? '. You then get a link to send to the other player.'
-					: ', and a stake your opponent must match.'}
-			</p>
-			{#if !guest}
-				<label class="flex items-center gap-3">
-					Stake (ETH)
-					<input
-						class="w-28 rounded border px-2 py-1 text-base"
-						bind:value={stake}
-					/>
-				</label>
-			{/if}
-			<Button disabled={busy} onclick={create}>
-				Create, starting in the {ROOM_NAMES[
-					pickedRoom as keyof typeof ROOM_NAMES
-				]}
-			</Button>
-			<ActivityStatus line={status} />
-		</div>
-
-		<div class="flex flex-col gap-2 rounded-lg border p-4">
-			<h2 class="font-medium">{guest ? 'Your matches' : 'Matches'}</h2>
-			{#if $view.step !== 'Loaded'}
-				<p class="flex items-center gap-2"><Spinner /> Loading…</p>
-			{:else if listed.length === 0}
-				<p>No match yet. Create the first one.</p>
-			{/if}
-			{#each listed as m (m.id)}
-				{@const r = roleIn(m, player, now)}
-				<button
-					class="rounded border px-3 py-2 text-left hover:bg-accent"
-					onclick={() => (selectedId = m.id)}
-				>
-					{label(m)}
-					{#if r.seat !== undefined}
-						· yours{/if}
-					{#if isMyMove(r)}
-						· <strong>your move</strong>{/if}
-				</button>
-			{/each}
-		</div>
-	{/if}
-
-	<!-- in a match the ship and the actions come first -->
-	{#if selected && !role?.canJoin}<HowToPlay />{/if}
+		<HowToPlay />
+	</div>
 
 	{#if $view.step === 'Loaded' && $view.balance > 0n}
-		<div class="flex items-center gap-3 rounded-lg border p-4">
+		<div class="flex items-center gap-3 rounded-lg border p-3 md:col-span-2">
 			<p>Winnings and refunds: {formatEther($view.balance)} ETH</p>
 			<Button disabled={busy} onclick={() => game.withdraw()}>Withdraw</Button>
 			{#if $activity.step !== 'idle' && $activity.action === 'Withdraw'}
@@ -397,27 +381,32 @@
 		</div>
 	{/if}
 
-	<details class="rounded-lg border p-4">
-		<summary class="cursor-pointer font-medium"
-			>Backup your hidden state</summary
-		>
-		<p class="my-2 text-sm text-muted-foreground">
-			Your rooms and salts exist only in this browser. Without them you cannot
-			move, shoot or answer, and you lose on the next deadline. Copy them
-			somewhere safe, or paste a backup to restore.
-		</p>
-		<textarea
-			class="h-24 w-full rounded border p-2 font-mono text-base md:text-xs"
-			bind:value={backup}></textarea>
-		<div class="flex gap-2">
-			<Button
-				variant="outline"
-				onclick={async () => (backup = await game.exportSecrets())}
-				>Show backup</Button
-			>
-			<Button variant="outline" onclick={() => game.importSecrets(backup)}
-				>Restore from backup</Button
-			>
+	<details class="text-sm text-muted-foreground md:col-span-2">
+		<summary class="cursor-pointer">Backup, and other matches</summary>
+		<div class="mt-2 flex flex-col gap-2">
+			<p>
+				Your place in a match is kept in this browser only. Copy it to go on
+				from another one.
+			</p>
+			<textarea
+				class="h-20 w-full rounded border p-2 font-mono text-base md:text-xs"
+				aria-label="Backup"
+				bind:value={backup}></textarea>
+			<div class="flex flex-wrap gap-2">
+				<Button
+					variant="outline"
+					onclick={async () => (backup = await game.exportSecrets())}
+					>Show backup</Button
+				>
+				<Button variant="outline" onclick={() => game.importSecrets(backup)}
+					>Restore</Button
+				>
+				{#if selected}
+					<Button variant="outline" onclick={() => open(undefined)}
+						>Leave match #{selected.id}</Button
+					>
+				{/if}
+			</div>
 		</div>
 	</details>
 </section>

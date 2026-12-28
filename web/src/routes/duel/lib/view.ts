@@ -7,7 +7,6 @@ import {
 	isArmed,
 	isQuery,
 	roomSealed,
-	sealActive,
 	CARGO_HOLD,
 	CRYO_BAY,
 	ENGINE_ROOM,
@@ -140,66 +139,36 @@ export function isLastTurnOfHolder(turn: number, maxTurns: number): boolean {
 	return maxTurns !== 0 && turn + 2 > maxTurns;
 }
 
-/** "Turn 7 of 30.", and whose last turn it is near the end. */
+/** "Turn 7/30", and whose last turn it is near the end. */
 export function turnLine(match: MatchSummary, role: MatchRole): string {
 	const {turn, actor} = match.board;
 	if (match.status !== 'Active') return '';
-	if (match.maxTurns === 0) return `Turn ${turn}.`;
-	const head = `Turn ${turn} of ${match.maxTurns}`;
-	if (!isLastTurnOfHolder(turn, match.maxTurns)) return `${head}.`;
+	if (match.maxTurns === 0) return `Turn ${turn}`;
+	const head = `Turn ${turn}/${match.maxTurns}`;
+	if (!isLastTurnOfHolder(turn, match.maxTurns)) return head;
 	const whose =
 		role.seat === undefined
-			? `seat ${actor}'s last turn`
+			? `seat ${actor}'s last`
 			: role.seat === actor
-				? 'your last turn'
-				: 'their last turn';
-	const after =
-		turn === match.maxTurns
-			? ' The match ends with it: fewer hits taken wins.'
-			: role.seat !== undefined && role.seat !== actor
-				? ' You have one more.'
-				: '';
-	return `${head}: ${whose}.${after}`;
+				? 'your last'
+				: 'their last';
+	return `${head}, ${whose}`;
 }
 
-/** How a finished match ended, in one sentence, from this player's side. */
+/** Why a finished match ended as it did, from this player's side, if known. */
 export function resultLine(
 	match: MatchSummary,
 	role: MatchRole,
 	ending?: Ending,
 ): string {
 	const b = match.board;
-	const score = (a: number, z: number) => `${a} to ${z}`;
-	if (role.drawn) {
-		const [x, y] =
-			role.seat === undefined ? b.hits : [role.myHits, role.theirHits];
-		return `A tie at the turn limit (${score(x, y)} hits): both stakes refunded.`;
-	}
-	const how =
-		ending?.byTimeout === true
-			? 'timeout'
-			: b.phase === PHASE.OVER
-				? 'hits'
-				: ending
-					? 'limit'
-					: undefined;
-	if (role.won)
-		return how === 'timeout'
-			? 'You won: they ran out of time.'
-			: how === 'hits'
-				? 'You won: two hits.'
-				: how === 'limit'
-					? `You won on hits at the turn limit: they took ${role.theirHits}, you ${role.myHits}.`
-					: 'You won the pot.';
-	if (role.lost)
-		return how === 'timeout'
-			? 'You lost: you ran out of time.'
-			: how === 'hits'
-				? 'You lost: two hits.'
-				: how === 'limit'
-					? `You lost on hits at the turn limit: you took ${role.myHits}, they ${role.theirHits}.`
-					: 'You lost.';
-	return `Seat ${match.winner} won.`;
+	if (role.seat === undefined)
+		return role.drawn ? '' : `Player ${match.winner + 1} won`;
+	if (role.drawn) return 'Equal hits at the turn limit';
+	if (ending?.byTimeout)
+		return role.won ? 'They ran out of time' : 'You ran out of time';
+	if (b.phase === PHASE.OVER) return 'Two hits';
+	return ending ? 'Fewer hits at the turn limit' : '';
 }
 
 // ----------------------------------------------------------------------------
@@ -297,8 +266,11 @@ export type PickMode =
 	| 'flee'
 	| 'none';
 
-/** What the player can choose to do by clicking rooms, during its turn. */
-export type Intent = 'move' | 'shoot' | 'detonate' | 'charge' | 'replace';
+/**
+ * What the player set out to do that still needs a room: only which trap a third
+ * one replaces, every other action being taken on the room it concerns.
+ */
+export type Intent = 'replace';
 
 export type RoomKind =
 	| Exclude<PickMode, 'none'>
@@ -306,6 +278,7 @@ export type RoomKind =
 	| 'revealed'
 	| 'shotAt'
 	| 'seen'
+	| 'seenBefore'
 	| 'near'
 	| 'trap'
 	| 'charged'
@@ -316,9 +289,15 @@ export type RoomView = {
 	room: Room;
 	name: string;
 	kind: RoomKind;
-	/** clicking it does something */
+	/** the player has to choose, and may choose this one */
 	pickable: boolean;
 	selected: boolean;
+	/** what is known to be in it, in a word each */
+	marks: string[];
+	/** from the room this player is in: a step away, in sight, and in sight of */
+	canMove: boolean;
+	canShoot: boolean;
+	seesMe: boolean;
 };
 
 /** The rooms a pick mode offers. */
@@ -354,6 +333,13 @@ export function pickableRooms(
 	}
 }
 
+/** The other player is there, or was so many moves ago. */
+function seenMark(movesSince: number): string {
+	return movesSince === 0
+		? 'THEM'
+		: `THEM ${movesSince} MOVE${movesSince === 1 ? '' : 'S'} AGO`;
+}
+
 /**
  * How each room looks. `me` is this player's hidden state (from this
  * browser's secret), `query` the action in progress (the room it revealed,
@@ -366,47 +352,57 @@ export function shipView(params: {
 	mode: PickMode;
 	query?: {from: number; into: number; byMe: boolean};
 	seen?: number;
+	/** how many times they may have moved since */
+	movesSince?: number;
 	near?: number;
 	selected?: number;
 }): RoomView[] {
 	const {match, me, mode, query, seen, near, selected} = params;
+	const movesSince = params.movesSince ?? 0;
 	const pickable = new Set(pickableRooms(mode, match, me));
 	const b = match?.board;
+	// where the player stands, or would start
+	const here = me?.room ?? (mode === 'start' ? selected : undefined);
 	return ROOMS.map((room) => {
+		const isSealed = !!b && roomSealed(b, room);
+		const marks = [
+			...(room === me?.room ? ['YOU'] : []),
+			...(room === seen ? [seenMark(movesSince)] : []),
+			...(room === near ? ['NEXT TO THEM'] : []),
+			...(me?.traps.includes(room) ? ['TRAP'] : []),
+			...(me?.charge === room ? ['BOMB'] : []),
+			...(isSealed ? ['SEALED'] : []),
+		];
+		const other = here !== undefined && room !== here;
 		let kind: RoomKind = 'idle';
 		if (room === me?.room) kind = 'mine';
 		else if (pickable.has(room)) kind = mode as RoomKind;
 		else if (query && !query.byMe && room === query.from) kind = 'revealed';
 		else if (query && room === query.into) kind = 'shotAt';
-		else if (room === seen) kind = 'seen';
+		else if (room === seen) kind = movesSince ? 'seenBefore' : 'seen';
 		else if (room === near) kind = 'near';
 		else if (me?.traps.includes(room)) kind = 'trap';
 		else if (me?.charge === room) kind = 'charged';
-		else if (b && roomSealed(b, room)) kind = 'sealed';
+		else if (isSealed) kind = 'sealed';
 		return {
 			room,
 			name: ROOM_NAMES[room],
 			kind,
 			pickable: pickable.has(room),
 			selected: selected === room,
+			marks,
+			canMove: other && canMove(here, room) && !isSealed,
+			canShoot: other && canShoot(here, room),
+			seesMe: other && canShoot(room, here),
 		};
 	});
-}
-
-/** The rooms reachable from `room`, by moving and by shooting, for the legend. */
-export function reachFrom(room: number | undefined) {
-	if (room === undefined || !(room in MOVES)) return {moves: [], shots: []};
-	return {
-		moves: MOVES[room as Room].map((r) => ROOM_NAMES[r]),
-		shots: SHOTS[room as Room].map((r) => ROOM_NAMES[r]),
-	};
 }
 
 /** What clicking a room does in a match, given what the player chose to do. */
 export function pickModeFor(
 	match: MatchSummary,
 	role: MatchRole,
-	intent: Intent,
+	intent: Intent | undefined,
 	me: Hidden | undefined,
 ): PickMode {
 	if (role.mustMoveAfterShot) return 'move';
@@ -416,18 +412,9 @@ export function pickModeFor(
 		return o.kind === 'reveal' ? 'reveal' : o.kind === 'flee' ? 'flee' : 'none';
 	}
 	const can = actionsFor(match, role, me);
-	switch (intent) {
-		case 'move':
-			return can.move ? 'move' : 'none';
-		case 'shoot':
-			return can.shoot ? 'shoot' : 'none';
-		case 'detonate':
-			return can.detonate ? 'detonate' : 'none';
-		case 'charge':
-			return can.remoteCharge ? 'charge' : 'none';
-		case 'replace':
-			return can.setTrap && can.setTrapReplaces ? 'replace' : 'none';
-	}
+	return intent === 'replace' && can.setTrap && can.setTrapReplaces
+		? 'replace'
+		: 'none';
 }
 
 /**
@@ -445,59 +432,45 @@ export function queryOf(
 	return {from: b.argA, into: b.argB, byMe: role.seat === b.actor};
 }
 
-/** The room sealed right now, if any. */
-export function sealedNow(match: MatchSummary): number | undefined {
-	return sealActive(match.board) ? match.board.sealedRoom : undefined;
-}
-
-const QUERY_ASKS: Record<number, (b: MatchSummary['board']) => string> = {
-	[PHASE.SHOT]: (b) => `Shot from ${roomName(b.argA)} into ${roomName(b.argB)}`,
-	[PHASE.LISTEN]: () => 'They are listening: name a room next to yours',
-	[PHASE.DETONATION]: (b) => `A trap went off in ${roomName(b.argB)}`,
-	[PHASE.CHARGE]: (b) => `A Remote Charge went off in ${roomName(b.argB)}`,
-	[PHASE.PURGE]: () => 'The Engine Room is being purged',
-	[PHASE.CHUTE]: () => 'The Maintenance Chute opened under the Galley',
-	[PHASE.TRACKER]: () => 'A Motion Tracker is sweeping the ship',
+/** What was done to this player, while the answer is theirs to give. */
+const ASKED: Record<number, (b: MatchSummary['board']) => string> = {
+	[PHASE.SHOT]: (b) => `They shot into the ${ROOM_NAMES[b.argB as Room]}`,
+	[PHASE.DETONATION]: (b) =>
+		`A trap went off in the ${ROOM_NAMES[b.argB as Room]}`,
+	[PHASE.CHARGE]: (b) => `A bomb went off in the ${ROOM_NAMES[b.argB as Room]}`,
+	[PHASE.PURGE]: () => 'They purged the Engine Room',
+	[PHASE.CHUTE]: () => 'They opened the chute under the Galley',
+	[PHASE.TRACKER]: () => 'They are tracking you',
+	[PHASE.LISTEN]: () => 'They are listening',
 };
 
-function roomName(room: number) {
-	return `the ${ROOM_NAMES[room as Room] ?? `room ${room}`}`;
-}
-
-/** One sentence: where the match stands for this player. */
+/** The one thing to read: what this player has to do now, in a few words. */
 export function statusLine(
 	match: MatchSummary,
 	role: MatchRole,
-	ending?: Ending,
+	mode: PickMode = 'none',
 ): string {
-	const b = match.board;
 	if (match.status === 'Open')
-		return role.canCancel ? 'Waiting for an opponent.' : 'Open: join it.';
-	if (match.status === 'Cancelled') return 'Cancelled.';
-	if (match.status === 'Finished') return resultLine(match, role, ending);
-	if (role.timedOut) return 'The deadline passed.';
-	if (role.mustAnswer)
-		return `${QUERY_ASKS[b.phase]?.(b) ?? 'A query'}: answer it.`;
-	if (role.waitingForAnswer) return 'Waiting for their answer.';
-	if (role.mustFireCharge)
-		return 'Your Remote Charge goes off before anything else.';
-	if (role.mustMoveAfterShot)
-		return 'Your shot gave you away: move out of the room (free).';
-	if (role.myTurn)
-		return `Your turn: ${b.ap} action point${b.ap === 1 ? '' : 's'} left.`;
-	if (role.shot && !role.shot.byMe)
-		return `Your opponent shot from ${roomName(role.shot.from)} and is about to move.`;
-	return "Your opponent's turn.";
-}
-
-/** What this player's hidden state holds besides its room, in words. */
-export function gearLine(me: Hidden | undefined): string {
-	if (!me) return '';
-	const traps = me.traps.filter((t) => t !== 0).map(roomName);
-	const parts = [
-		traps.length ? `Your traps: ${traps.join(', ')}.` : 'No trap set.',
-	];
-	if (me.charge !== 0)
-		parts.push(`Your Remote Charge is in ${roomName(me.charge)}.`);
-	return parts.join(' ');
+		return role.canCancel ? 'Send the link' : 'Choose where to hide';
+	if (match.status === 'Cancelled') return 'Cancelled';
+	if (match.status === 'Finished')
+		return role.won
+			? 'You won!'
+			: role.lost
+				? 'You lost'
+				: role.drawn
+					? 'A tie'
+					: 'Match over';
+	if (role.timedOut) return 'Time is up';
+	if (role.mustAnswer) {
+		if (mode === 'reveal') return 'They listen. Tap a room next to you';
+		if (mode === 'flee') return 'Hit! Tap a room to escape to';
+		return ASKED[match.board.phase]?.(match.board) ?? 'They ask something';
+	}
+	if (role.waitingForAnswer) return 'Waiting for them…';
+	if (role.mustFireCharge) return 'Your bomb goes off';
+	if (role.mustMoveAfterShot) return 'They saw you. Tap a room to move to';
+	if (mode === 'replace') return 'Tap the trap to replace';
+	if (role.myTurn) return 'Your turn. Tap a room';
+	return 'Their turn…';
 }

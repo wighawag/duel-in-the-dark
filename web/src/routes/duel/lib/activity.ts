@@ -24,16 +24,16 @@ export function activityLine(activity: Activity): ActivityLine | undefined {
 		case 'idle':
 			return undefined;
 		case 'preparing':
-			return {tone: 'busy', text: `${activity.action}: getting you ready…`};
+			return {tone: 'busy', text: 'Getting you ready…'};
 		case 'proving':
 			return {
 				tone: 'busy',
-				text: `${activity.action}: proving (this can take a few seconds)…`,
+				text: 'Proving it…',
 			};
 		case 'sending':
-			return {tone: 'busy', text: `${activity.action}: sending…`};
+			return {tone: 'busy', text: 'Sending…'};
 		case 'confirming':
-			return {tone: 'busy', text: `${activity.action}: almost there…`};
+			return {tone: 'busy', text: 'Almost there…'};
 		case 'failed':
 			return {
 				tone: 'error',

@@ -22,8 +22,11 @@ const NAMES: Record<number, string> = {5: 'Galley', 7: 'Cargo Hold'};
 function room(page: Page, n: number) {
 	return page.locator(`svg g[data-room="${n}"]`);
 }
-const turnText = (ap: number) =>
-	new RegExp(`Your turn: ${ap} action point${ap === 1 ? '' : 's'} left`);
+/** A tap on the ship, and the action that room offers. */
+async function doIn(page: Page, n: number, action: string) {
+	await room(page, n).click();
+	await page.getByRole('button', {name: action, exact: true}).click();
+}
 
 describe('Duel in the Dark', () => {
 	test('two players play a match with an effect, a trap and a listen, to two hits', async ({
@@ -42,9 +45,7 @@ describe('Duel in the Dark', () => {
 		await fundWalletAccounts(a);
 		await a.goto('/duel/');
 		await room(a, 5).click();
-		await a
-			.getByRole('button', {name: 'Create, starting in the Galley'})
-			.click();
+		await a.getByRole('button', {name: 'Hide in the Galley'}).click();
 		await connectWallet(a);
 		await waitForTransaction(a);
 		const mine = a.getByRole('button', {name: /Open · 0\.01 ETH · yours/});
@@ -74,24 +75,26 @@ describe('Duel in the Dark', () => {
 		await room(b, 7).click();
 		await b
 			.getByRole('button', {
-				name: 'Join, starting in the Cargo Hold (0.01 ETH)',
+				name: 'Hide in the Cargo Hold (0.01 ETH)',
 			})
 			.click();
 		await connectWallet(b);
 		await waitForTransaction(b);
 
 		await matchButton(a, 'Active').click();
-		await expect(b.getByText(/You are in the Cargo Hold/)).toBeVisible({
+		await expect(room(b, 7)).toHaveAccessibleName(/YOU/, {
 			timeout: PROVING,
 		});
-		await expect(a.getByText(/You are in the Galley/)).toBeVisible({
+		await expect(room(a, 5)).toHaveAccessibleName(/YOU/, {
 			timeout: PROVING,
 		});
 
+		const points = (page: Page, n: number) =>
+			page.getByRole('img', {name: `${n} action points`});
 		const whoseTurn = async () =>
-			(await a.getByText(turnText(2)).isVisible())
+			(await points(a, 2).isVisible())
 				? 'a'
-				: (await b.getByText(turnText(2)).isVisible())
+				: (await points(b, 2).isVisible())
 					? 'b'
 					: undefined;
 		await expect.poll(whoseTurn, {timeout: PROVING}).not.toBe(undefined);
@@ -107,13 +110,13 @@ describe('Duel in the Dark', () => {
 			await button(p, 'Stim Rations').click();
 			await authoriseBrowser(p);
 			pPoints = 3;
-			await expect(p.getByText(turnText(3))).toBeVisible({timeout: PROVING});
+			await expect(points(p, 3)).toBeVisible({timeout: PROVING});
 		} else {
 			// The tracker finds nothing exact on the lower deck: Q names a room
 			// next to its own (the first answer is Q's first signed action).
 			await button(p, 'Motion Tracker').click();
 			await authoriseBrowser(p);
-			await expect(q.getByText(/Click the room you name/)).toBeVisible({
+			await expect(q.getByText(/Tap a room next to you/)).toBeVisible({
 				timeout: PROVING,
 			});
 			await expect(room(q, pRoom)).toHaveAttribute('data-kind', 'reveal');
@@ -124,26 +127,25 @@ describe('Duel in the Dark', () => {
 				{timeout: PROVING},
 			);
 		}
-		await expect(p.getByText(turnText(pPoints))).toBeVisible({
+		await expect(points(p, pPoints)).toBeVisible({
 			timeout: PROVING,
 		});
 
 		// A trap where P stands.
 		await button(p, 'Set a trap').click();
-		await expect(p.getByTestId('gear')).toContainText(
-			`Your traps: the ${NAMES[pRoom]}.`,
-			{timeout: PROVING},
-		);
-		await expect(p.getByText(turnText(pPoints - 1))).toBeVisible({
+		await expect(room(p, pRoom)).toHaveAccessibleName(/TRAP/, {
+			timeout: PROVING,
+		});
+		await expect(points(p, pPoints - 1)).toBeVisible({
 			timeout: PROVING,
 		});
 
 		// A listen: Q must name a room next to its own, and names P's.
 		await button(p, 'Listen').click();
-		await expect(p.getByText('Waiting for their answer.')).toBeVisible({
+		await expect(p.getByText('Waiting for them…')).toBeVisible({
 			timeout: PROVING,
 		});
-		await expect(q.getByText(/Click the room you name/)).toBeVisible({
+		await expect(q.getByText(/Tap a room next to you/)).toBeVisible({
 			timeout: PROVING,
 		});
 		await room(q, pRoom).click();
@@ -153,60 +155,62 @@ describe('Duel in the Dark', () => {
 			{timeout: PROVING},
 		);
 		if (pPoints === 3) {
-			await expect(p.getByText(turnText(1))).toBeVisible({timeout: PROVING});
+			await expect(points(p, 1)).toBeVisible({timeout: PROVING});
 			await button(p, 'End turn').click();
 		}
 
 		// Q shoots P's room: a hit, which P cannot deny.
-		await expect(q.getByText(turnText(2))).toBeVisible({timeout: PROVING});
-		await button(q, 'Shoot').click();
-		await expect(room(q, pRoom)).toHaveAttribute('data-kind', 'shoot');
-		await room(q, pRoom).click();
-		const answer = (page: Page) => button(page, 'Answer (proven, truthfully)');
+		await expect(points(q, 2)).toBeVisible({timeout: PROVING});
+		await doIn(q, pRoom, `Shoot the ${NAMES[pRoom]}`);
+		const answer = (page: Page) => button(page, 'Continue');
 		await expect(answer(p)).toBeVisible({timeout: PROVING});
 		await expect(p.getByTestId('status')).toContainText(
-			`into the ${NAMES[pRoom]}: answer it`,
+			`into the ${NAMES[pRoom]}`,
 		);
 		await answer(p).click();
 
 		// Q gave itself away and must move: into P's room, onto the trap.
-		await expect(q.getByText(/move out of the room \(free\)/)).toBeVisible({
+		await expect(q.getByText(/Tap a room to move to/)).toBeVisible({
 			timeout: PROVING,
 		});
-		await expect(q.getByText(/them 1\/2/)).toBeVisible();
+		await expect(
+			q.getByRole('img', {name: 'Them: 1 of 2 lives'}),
+		).toBeVisible();
 		await room(q, pRoom).click();
 
 		// P sets the trap off: Q is hit, P (in the same room) is not.
-		await expect(p.getByText(turnText(2))).toBeVisible({timeout: PROVING});
-		await button(p, 'Detonate').click();
-		await room(p, pRoom).click();
+		await expect(points(p, 2)).toBeVisible({timeout: PROVING});
+		await doIn(p, pRoom, 'Detonate');
 		await expect(answer(q)).toBeVisible({timeout: PROVING});
 		await answer(q).click();
 		await expect(q.getByTestId('history')).toContainText(
 			`They set off a trap in the ${NAMES[pRoom]}.`,
 			{timeout: PROVING},
 		);
-		await expect(q.getByText(/you 1\/2/)).toBeVisible({timeout: PROVING});
-		await expect(p.getByText(turnText(1))).toBeVisible({timeout: PROVING});
-		await expect(p.getByText(/you 1\/2/)).toBeVisible();
-		await expect(p.getByText(/them 1\/2/)).toBeVisible();
+		await expect(q.getByRole('img', {name: 'You: 1 of 2 lives'})).toBeVisible({
+			timeout: PROVING,
+		});
+		await expect(points(p, 1)).toBeVisible({timeout: PROVING});
+		await expect(p.getByRole('img', {name: 'You: 1 of 2 lives'})).toBeVisible();
+		await expect(
+			p.getByRole('img', {name: 'Them: 1 of 2 lives'}),
+		).toBeVisible();
 		await button(p, 'End turn').click();
 
 		// Q shoots its own room, where P still is: the second hit.
-		await expect(q.getByText(turnText(2))).toBeVisible({timeout: PROVING});
-		await button(q, 'Shoot').click();
-		await room(q, pRoom).click();
+		await expect(points(q, 2)).toBeVisible({timeout: PROVING});
+		await doIn(q, pRoom, 'Shoot this room');
 		await expect(answer(p)).toBeVisible({timeout: PROVING});
 		await answer(p).click();
 
-		await expect(q.getByTestId('status')).toHaveText('You won: two hits.', {
+		await expect(q.getByTestId('status')).toHaveText('You won!', {
 			timeout: PROVING,
 		});
-		await expect(p.getByTestId('status')).toHaveText('You lost: two hits.', {
+		await expect(p.getByTestId('status')).toHaveText('You lost', {
 			timeout: PROVING,
 		});
 
-		await button(q, 'Back to lobby').click();
+		await button(q, 'New match').click();
 		await expect(q.getByText(/Winnings and refunds: 0\.02 ETH/)).toBeVisible({
 			timeout: PROVING,
 		});

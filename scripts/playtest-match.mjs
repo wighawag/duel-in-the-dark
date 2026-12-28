@@ -42,7 +42,6 @@ const open = async (p, url) => {
 };
 const room = (p, n) => p.page.locator(`svg g[data-room="${n}"]`);
 const button = (p, name) => p.page.getByRole("button", { name, exact: true });
-const says = (p, text) => p.page.getByText(text).first().waitFor(LONG);
 const shot = async (p, what) => {
   const wide = await p.page.evaluate(
     () =>
@@ -71,13 +70,13 @@ async function act(p, what, click) {
     const now = Date.now();
     const step = /failed|refused/.test(text)
       ? "failed"
-      : /ready/.test(text)
+      : /ready/i.test(text)
         ? "ready"
         : /proving/i.test(text)
           ? "prove"
-          : /sending/.test(text)
+          : /sending/i.test(text)
             ? "send"
-            : /almost/.test(text)
+            : /almost/i.test(text)
               ? "confirm"
               : "over";
     if (step !== last) {
@@ -111,65 +110,75 @@ try {
   );
 
   await open(a, `${site}/duel/`);
-  await button(a, "Create, starting in the Cryo Bay").waitFor(LONG);
+  await button(a, "Tap a room to hide in").waitFor(LONG);
   await shot(a, "1-lobby");
   await room(a, 5).click();
-  await act(a, "create", () =>
-    button(a, "Create, starting in the Galley").click(),
-  );
+  await act(a, "create", () => button(a, "Hide in the Galley").click());
   const link = (await a.page.getByTestId("invite").textContent(LONG)).trim();
   console.log("invite", link);
   await shot(a, "2-invite");
 
   await open(b, link);
-  await button(b, "Join, starting in the Cryo Bay").waitFor(LONG);
+  await button(b, "Tap a room to hide in").waitFor(LONG);
   await shot(b, "2-invited");
   await room(b, 7).click();
-  await act(b, "join", () =>
-    button(b, "Join, starting in the Cargo Hold").click(),
-  );
-  await says(a, "You are in the Galley");
-  await says(b, "You are in the Cargo Hold");
+  await act(b, "join", () => button(b, "Hide in the Cargo Hold").click());
+  const status = (p, text) =>
+    p.page.getByTestId("status").filter({ hasText: text }).waitFor(LONG);
+  const news = (p, text) =>
+    p.page.getByTestId("news").filter({ hasText: text }).waitFor(LONG);
 
-  // Whoever starts shoots the other, who listens and sets a trap, and is shot again.
-  const mine = (p) =>
-    p.page.getByText(/Your turn: 2 action points/).isVisible();
+  // Whoever starts shoots the other, who sets a trap and listens, and is shot
+  // again. What leaves no choice (hit or miss) is answered by the page itself.
+  const mine = (p) => p.page.getByText("Your turn").isVisible();
   let first;
   while (!first) {
     first = (await mine(a)) ? a : (await mine(b)) ? b : undefined;
     await a.page.waitForTimeout(200);
   }
   const [p, q, target] = first === a ? [a, b, 7] : [b, a, 5];
-  const shoot = async () => {
-    await says(p, /Your turn: 2 action points/);
-    await button(p, "Shoot").click();
-    await shot(p, "3-shoot");
-    await act(p, "shoot", () => room(p, target).click());
-    const answer = button(q, "Answer (proven, truthfully)");
-    await answer.waitFor(LONG);
-    await shot(q, "4-answer");
-    await act(q, "answer", () => answer.click());
+  await shot(p, "3-turn");
+  const shoot = async (last = false) => {
+    await status(p, "Your turn");
+    await room(p, target).click();
+    await shot(p, "4-shoot");
+    await act(p, "shoot", () =>
+      button(p, `Shoot the ${target === 7 ? "Cargo Hold" : "Galley"}`).click(),
+    );
+    const start = Date.now();
+    if (last) await status(p, "You won");
+    else {
+      await news(p, "Hit!");
+      await news(q, "You are hit!");
+    }
+    console.log(
+      `        answered  ${((Date.now() - start) / 1000).toFixed(1)}s`,
+    );
   };
   await shoot();
-  await says(p, /move out of the room/);
+  await status(p, "They saw you");
+  await shot(p, "5-escape");
   await act(p, "move", () => room(p, 6).click());
 
-  await says(q, /Your turn: 2 action points/);
+  await status(q, "Your turn");
   // in the middle of a match, a reload goes on with it
   await open(q, link);
-  await says(q, /Your turn: 2 action points/);
+  await status(q, "Your turn");
+  await shot(q, "6-hit");
   await act(q, "trap", () => button(q, "Set a trap").click());
   await act(q, "listen", () => button(q, "Listen").click());
-  await says(p, /Click the room you name/);
+  await status(p, "They listen");
+  await shot(p, "7-name");
   await act(p, "answer", () =>
     p.page.locator('svg g[data-kind="reveal"]').first().click(),
   );
+  await news(q, "They are next to");
+  await shot(q, "8-heard");
 
-  await shoot();
-  await says(p, "You won: two hits.");
-  await says(q, "You lost: two hits.");
-  await shot(p, "5-won");
-  await shot(q, "5-lost");
+  await shoot(true);
+  await status(p, "You won");
+  await status(q, "You lost");
+  await shot(p, "9-won");
   console.log(`${p.name} won.`);
 } catch (error) {
   problems.push(String(error).slice(0, 600));

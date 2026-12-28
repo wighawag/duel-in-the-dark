@@ -38,7 +38,7 @@ function setup(options: {faucetRefuses?: number} = {}) {
 		publicClient: {
 			getGasPrice: async () => 7n,
 			getBalance: async ({address}: {address: string}) => balances[address],
-			waitForTransactionReceipt: async () => ({status: 'success'}),
+			getTransactionReceipt: async () => ({status: 'success'}),
 		},
 	} as unknown as GuestDeps;
 	let refusals = options.faucetRefuses ?? 0;

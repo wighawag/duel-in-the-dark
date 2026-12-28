@@ -15,7 +15,7 @@ describe('activityLine', () => {
 		expect(activityLine({step: 'proving', action})?.tone).toBe('busy');
 		expect(activityLine({step: 'sending', action})).toEqual({
 			tone: 'busy',
-			text: 'Create a match: sending…',
+			text: 'Sending…',
 		});
 	});
 

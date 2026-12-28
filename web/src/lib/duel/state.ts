@@ -81,6 +81,10 @@ export function createDuelState(params: {
 		([$gate, $account]) => ($gate ? {account: $account} : undefined),
 	);
 
+	// a match that is over never changes: read once, so that polling often costs
+	// little however many there have been
+	const over = new Map<string, MatchSummary>();
+
 	return createPollingStore<GameView, {account: Account} | undefined>(
 		async (current) => {
 			const c = deployments.get().contracts.Duel;
@@ -93,6 +97,8 @@ export function createDuelState(params: {
 			for (let id = last; id > 0n && ids.length < RECENT; id--) ids.push(id);
 			const matches = await Promise.all(
 				ids.map(async (id) => {
+					const known = over.get(`${c.address}:${id}`);
+					if (known) return known;
 					const [m, s] = await Promise.all([
 						publicClient.readContract({
 							...c,
@@ -105,7 +111,7 @@ export function createDuelState(params: {
 							args: [id],
 						}),
 					]);
-					return {
+					const summary = {
 						id,
 						status: STATUS[m.state.status] ?? 'None',
 						turnSeat: m.state.turnSeat,
@@ -122,6 +128,9 @@ export function createDuelState(params: {
 							hits: [s.hits[0], s.hits[1]],
 						},
 					} satisfies MatchSummary;
+					if (summary.status === 'Finished' || summary.status === 'Cancelled')
+						over.set(`${c.address}:${id}`, summary);
+					return summary;
 				}),
 			);
 			const balance = player
@@ -134,7 +143,7 @@ export function createDuelState(params: {
 			return {player, balance, matches};
 		},
 		{
-			fetchInterval: params.fetchInterval ?? 3_000,
+			fetchInterval: params.fetchInterval ?? 1_500,
 			source: {
 				store: source,
 				key: (v) => (v ? `on:${v.account ?? ''}` : undefined),

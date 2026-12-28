@@ -3,6 +3,7 @@ import type {Context} from '#lib/context/types.js';
 import {claimViaApi} from '#lib/core/ui/faucet/faucet-actions.js';
 import {isRegistered} from '#lib/onchain/delegation.js';
 import {submitRegistration} from '#lib/ui/delegation/register-delegate.js';
+import {receiptOf} from './receipt';
 import {registrationRequest} from '#lib/ui/delegation/registration.js';
 
 /**
@@ -118,6 +119,10 @@ export function createGuest(params: {
 			throw new GuestError('Your account is not ready. Try again.');
 
 		const {publicClient, delegation} = deps;
+		const waiter = {
+			waitForTransactionReceipt: ({hash}: {hash: `0x${string}`}) =>
+				receiptOf(publicClient, hash),
+		};
 		const balanceOf = (address: `0x${string}`) =>
 			publicClient.getBalance({address});
 		const [price, held, signerHeld] = await Promise.all([
@@ -132,7 +137,7 @@ export function createGuest(params: {
 			set('funding');
 			const ask = () =>
 				claim({
-					publicClient,
+					publicClient: waiter as typeof publicClient,
 					apiBase: faucetApi,
 					address: account.address,
 					chainId: get(deps.deployments).chain.id,
@@ -156,7 +161,7 @@ export function createGuest(params: {
 			const result = await submitRegistration({
 				registry: delegation.registry,
 				client: account.client,
-				publicClient,
+				publicClient: waiter,
 				account: account.account,
 				request: registrationRequest({
 					owner: account.address,

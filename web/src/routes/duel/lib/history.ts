@@ -231,7 +231,7 @@ export function createHistory(params: {
 		set = s;
 		const timer = setInterval(
 			() => void fetchOnce().catch(() => {}),
-			params.fetchInterval ?? 3_000,
+			params.fetchInterval ?? 1_500,
 		);
 		void fetchOnce().catch(() => {});
 		return () => {
@@ -250,18 +250,4 @@ export function createHistory(params: {
 			void fetchOnce().catch(() => {});
 		},
 	};
-}
-
-/** The sighting in one sentence, or nothing when they were never seen. */
-export function sightingLine(s: Sighting): string | undefined {
-	const parts: string[] = [];
-	if (s.room !== undefined) {
-		const ago =
-			s.movesSince === 0
-				? 'and have not moved since'
-				: `${s.movesSince} move${s.movesSince === 1 ? '' : 's'} ago`;
-		parts.push(`They were last seen in ${room(s.room)}, ${ago}.`);
-	}
-	if (s.near !== undefined) parts.push(`They are next to ${room(s.near)}.`);
-	return parts.length ? parts.join(' ') : undefined;
 }

@@ -40,9 +40,7 @@ test.describe('A player with no ETH', () => {
 		await connectWallet(page, {fund: false});
 
 		await room(page, 5).click();
-		await page
-			.getByRole('button', {name: 'Create, starting in the Galley'})
-			.click();
+		await page.getByRole('button', {name: 'Hide in the Galley'}).click();
 		// Walks whatever comes up, the insufficient-funds dialog included: its
 		// "Get ETH" is the faucet.
 		await connectWallet(page, {fund: false});

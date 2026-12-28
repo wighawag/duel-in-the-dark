@@ -11,6 +11,7 @@ import type {
 } from 'duel-in-the-dark-circuits/duel';
 import {createSecretStore, type SecretStore} from './secrets';
 import {createHistory, type Ending, type HistoryEntry} from './history';
+import {receiptOf} from './receipt';
 import {seatOf, type PickMode} from './view';
 import {
 	currentPlayer,
@@ -178,11 +179,7 @@ export function createDuelGame(
 	async function confirmed(hash: `0x${string}`): Promise<boolean> {
 		let receipt;
 		try {
-			receipt = await context.publicClient.waitForTransactionReceipt({
-				hash,
-				pollingInterval: 1_000,
-				timeout: 60_000,
-			});
+			receipt = await receiptOf(context.publicClient, hash);
 		} catch {
 			return false;
 		}
