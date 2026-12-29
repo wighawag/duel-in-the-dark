@@ -26,6 +26,12 @@ export type Guest = Readable<GuestStep> & {
 	/** Makes this browser able to play; at once when it already is. */
 	ensure(): Promise<void>;
 	/**
+	 * Signs in the player this browser already has, if its session is gone (it
+	 * came by a private link, see ./private-link): their matches then show
+	 * without waiting for a first action.
+	 */
+	resume(): Promise<void>;
+	/**
 	 * What a send is checked with instead of the app's own check, whose dialog
 	 * opens on every action. This one shows nothing: a guest cannot buy gas, so
 	 * running out is an error the page tells, and the next action gets more.
@@ -98,10 +104,19 @@ export function createGuest(params: {
 	const findWallet = params.findWallet ?? (() => findBurner(window));
 	const wait =
 		params.wait ??
-		(() => new Promise<void>((resolve) => setTimeout(resolve, 4_000)));
+		(() =>
+			// not all at the same moment: friends on one network start together
+			new Promise<void>((resolve) =>
+				setTimeout(resolve, 2_500 + Math.random() * 4_000),
+			));
 	const {subscribe, set} = writable<GuestStep>('idle');
 
-	async function signIn() {
+	let signingIn: Promise<void> | undefined;
+	function signIn() {
+		return (signingIn ??= signInOnce().finally(() => (signingIn = undefined)));
+	}
+
+	async function signInOnce() {
 		const {connection} = deps;
 		if (get(connection).step === 'SignedIn') return;
 		set('account');
@@ -152,11 +167,16 @@ export function createGuest(params: {
 					chainId: get(deps.deployments).chain.id,
 				});
 			try {
-				await ask().catch(async (error) => {
-					console.warn('guest: the faucet is asked again in a moment', error);
-					await wait();
-					return ask();
-				});
+				for (let left = 4; ; left--) {
+					try {
+						await ask();
+						break;
+					} catch (error) {
+						if (!left) throw error;
+						console.warn('guest: the faucet is asked again in a moment', error);
+						await wait();
+					}
+				}
 			} catch (error) {
 				console.error('guest: the faucet gave nothing', error);
 				throw new GuestError(
@@ -217,6 +237,25 @@ export function createGuest(params: {
 	return {
 		subscribe,
 		balanceCheck: {...check, ensureCanAfford},
+		async resume() {
+			// a kept session is being restored: what it comes to is known after
+			await new Promise<void>((resolve) => {
+				let stop: (() => void) | undefined;
+				let settled = false;
+				stop = deps.connection.subscribe((state) => {
+					if (settled || ('loading' in state && state.loading)) return;
+					settled = true;
+					resolve();
+					queueMicrotask(() => stop?.());
+				});
+			});
+			if (get(deps.connection).step !== 'Idle') return;
+			try {
+				await signIn();
+			} finally {
+				if (!running) set('idle');
+			}
+		},
 		ensure() {
 			if (ready && get(deps.connection).step === 'SignedIn')
 				return Promise.resolve();

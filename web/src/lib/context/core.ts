@@ -23,6 +23,7 @@ import {
 	type Writable,
 } from 'svelte/store';
 import {createAccountData} from '#lib/account/AccountData.js';
+import {SECRET_FIELDS} from '#lib/zk-game/synced-secrets.js';
 import type {TransactionMetadata} from '#lib/account/AccountData.js';
 import {
 	accountDataOwner,
@@ -615,6 +616,9 @@ function buildChainConfig(params: {
 		deployments: deployments.get(),
 		clock,
 		scopeAddress: operationScopeAddress(deployments.get()),
+		// THE GAME'S HIDDEN STATE LIVES IN THE ACCOUNT DATA TOO, so that a player
+		// can go on from another device: see #lib/zk-game/synced-secrets.
+		fields: SECRET_FIELDS,
 	});
 
 	return {

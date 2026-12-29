@@ -9,16 +9,34 @@ import type {PublicClient} from 'viem';
 export async function receiptOf(
 	publicClient: Pick<PublicClient, 'getTransactionReceipt'>,
 	hash: `0x${string}`,
-	{timeout = 60_000, interval = 500} = {},
-): Promise<{status: 'success' | 'reverted'}> {
+	{
+		timeout = 60_000,
+		interval = 500,
+		overtaken,
+	}: {
+		timeout?: number;
+		interval?: number;
+		/**
+		 * Whether the match has moved on without it: the same player, on another
+		 * device, sent something else first, and this one will never be in a block.
+		 */
+		overtaken?: () => Promise<boolean>;
+	} = {},
+): Promise<{status: 'success' | 'reverted' | 'overtaken'}> {
 	const end = Date.now() + timeout;
-	for (;;) {
+	let over = false;
+	for (let tries = 1; ; tries++) {
 		try {
 			return await publicClient.getTransactionReceipt({hash});
 		} catch (error) {
 			// not in a block yet, or the node did not answer
+			if (over) return {status: 'overtaken'};
 			if (Date.now() >= end) throw error;
 		}
+		// asked now and then, and then the receipt once more: it may be this one
+		// that moved the match
+		if (overtaken && tries % 6 === 0)
+			over = await overtaken().catch(() => false);
 		await new Promise((resolve) => setTimeout(resolve, interval));
 	}
 }

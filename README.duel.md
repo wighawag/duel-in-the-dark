@@ -44,6 +44,12 @@ Every wait has a deadline (the last turn's too), after which anyone can end the 
 
 A match for now starts when the other player joins, and its link works for 10 minutes. Otherwise its creator offers times (ranges, each on up to seven days in a row) and the other player accepts one of them. Neither has hidden yet: each picks a starting room later, in any order, and the match starts when both have. They may do that early and play at once, but no clock runs before the agreed time. Hiding early is not coming: whoever is missing ten minutes after the agreed time (not hidden, or first to play and nothing done yet) can lose, but only if the other player is there to take the win themselves, within ten more minutes (the page does it for a guest who has it open). Otherwise nobody wins and the stakes go back. Once the first action is taken, the usual deadlines apply. Either can cancel until a notice the creator sets, which is also the least warning a time can be accepted with. The contract side is `contracts/src/Duel/ScheduledMatches.sol`.
 
+## The same player on another device
+
+A guest's account is a key kept by one browser. "Continue on another device" gives a private link that carries it (`web/src/routes/duel/lib/private-link.ts`): in the fragment, so no server ever gets it, and out of the address bar once read. Whoever has that link can play as its player, which is why the page keeps it apart from the invite. A browser that already has another player asks first, and keeps both.
+
+The rooms follow through the account data, encrypted before it leaves the browser and synced by [waxdb](https://github.com/wighawag/waxdb) (`PUBLIC_WAXDB_URL`; `web/src/lib/zk-game/synced-secrets.ts`). Each one is still written to the browser's own store first, before its transaction is sent. Two devices may have the same match open: when both do the same step, the chain takes one and the other page simply shows the board that came of it.
+
 ## Where the rules live
 
 In the circuits. `circuits/duel/src/lib.nr` holds the ship and one function per action, each a whole-state transition: the public match state before, the public state after, both public inputs of the proof, and every field of the after-state asserted. `contracts/src/Duel/Duel.sol` holds no duel rule: it builds the before-state from storage, takes the after-state from the player, verifies, and applies the difference through `ZKMatches`. That is what lets a later state-channel layer settle a dispute with one proof and two signatures.

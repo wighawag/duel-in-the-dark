@@ -20,7 +20,15 @@
 	import {forcedStep, latestNews, winToTake} from './lib/news';
 	import OfferForm from './OfferForm.svelte';
 	import TimePicker from './TimePicker.svelte';
-	import SameBrowser from './SameBrowser.svelte';
+	import PrivateLink from './PrivateLink.svelte';
+	import {
+		currentPhrase,
+		openPrivateLink,
+		otherPlayers,
+		privateLink,
+		switchPlayer,
+		type Player,
+	} from './lib/private-link';
 	import {
 		agreedMessage,
 		countdown,
@@ -73,7 +81,37 @@
 	let when = $state<'now' | 'later'>('now');
 	let selectedId = $state<bigint | undefined>(undefined);
 	let shared = $state<'shared' | 'copied' | 'failed' | undefined>(undefined);
-	onMount(() => (selectedId = invitedMatch(location.search)));
+	/** the player a private link brought, while this browser has another one */
+	let arriving = $state<string | undefined>(undefined);
+	let brokenLink = $state(false);
+	let others = $state<Player[]>([]);
+	onMount(() => {
+		selectedId = invitedMatch(location.search);
+		if (!guest) return;
+		const opened = openPrivateLink(window);
+		if (opened?.kind === 'new') return void become(opened.phrase);
+		if (opened?.kind === 'other') arriving = opened.phrase;
+		brokenLink = opened?.kind === 'broken';
+		others = otherPlayers(localStorage);
+		if (currentPhrase(localStorage))
+			guest.resume().catch((error) => console.warn('guest: not back', error));
+	});
+	async function become(phrase: string) {
+		// what this browser still has to share, while it is this player's
+		await Promise.race([
+			context.accountData.get()?.syncNow(),
+			new Promise((resolve) => setTimeout(resolve, 3_000)),
+		]).catch(() => {});
+		context.connection.disconnect();
+		switchPlayer(localStorage, phrase);
+		location.replace(location.pathname + location.search);
+	}
+	const myLink = guest
+		? () => {
+				const phrase = currentPhrase(localStorage);
+				return phrase && privateLink(location, phrase, selectedId);
+			}
+		: undefined;
 	let backup = $state('');
 
 	let status = $derived(activityLine($activity));
@@ -85,6 +123,7 @@
 		guest ? matches.filter((m) => seatOf(m, player) !== undefined) : matches,
 	);
 	$effect(() => game.watch(selectedId));
+	$effect(() => game.shareSecrets(matches, player));
 	let busy = $derived(isBusy($activity));
 	let role = $derived(selected ? roleIn(selected, player, now) : undefined);
 	let me = $derived(selected ? game.mySecret(selected, player) : undefined);
@@ -247,6 +286,28 @@
 <section
 	class="mx-auto grid max-w-5xl gap-3 p-3 md:grid-cols-[3fr_2fr] md:gap-x-8"
 >
+	{#if arriving}
+		<div
+			class="flex flex-col gap-3 rounded-lg border border-amber-500 p-3 md:col-span-2"
+			data-testid="arriving"
+		>
+			<p>
+				<strong>This browser already has a player.</strong> The link you opened is
+				for another one. Yours is kept: you can come back to it at the bottom of this
+				page.
+			</p>
+			<Button class="h-12" onclick={() => arriving && become(arriving)}
+				>Play as the one in the link</Button
+			>
+			<Button variant="outline" onclick={() => (arriving = undefined)}
+				>Stay as I am</Button
+			>
+		</div>
+	{:else if brokenLink}
+		<p class="text-center text-red-400 md:col-span-2">
+			That private link is not complete. Copy it again.
+		</p>
+	{/if}
 	<!-- stays in sight: it says what to do, and that an action is under way -->
 	<header
 		class="sticky top-(--navbar-height) z-10 -mx-3 flex flex-col gap-2 bg-background px-3 pb-1 md:col-span-2"
@@ -378,7 +439,7 @@
 								Keep this page open.
 							</p>
 						{:else}
-							<SameBrowser />
+							<PrivateLink link={myLink} />
 						{/if}
 					{/if}
 					<Button
@@ -421,7 +482,7 @@
 							{timeLabel(startsAt - selected.schedule.notice)})</Button
 						>
 					{/if}
-					{#if !role.timedOut}<SameBrowser />{/if}
+					{#if !role.timedOut}<PrivateLink link={myLink} />{/if}
 				{:else if come}
 					<p class="text-sm" data-testid="come">{come}</p>
 				{/if}
@@ -458,7 +519,9 @@
 				{/if}
 				{#if role.seat !== undefined && selected.status === 'Active' && !me}
 					<p class="text-sm text-red-400">
-						This browser does not hold your place in this match.
+						{context.accountDataSync.available
+							? 'Looking for your room… If it does not come, open this match where you played last.'
+							: 'This browser does not hold your place in this match.'}
 					</p>
 				{/if}
 				{#if $history.length > 0}
@@ -521,11 +584,22 @@
 	{/if}
 
 	<details class="text-sm text-muted-foreground md:col-span-2">
-		<summary class="cursor-pointer">Backup, and other matches</summary>
+		<summary class="cursor-pointer"
+			>{guest
+				? 'Another device, backup, and other matches'
+				: 'Backup, and other matches'}</summary
+		>
 		<div class="mt-2 flex flex-col gap-2">
+			{#if myLink && player}<PrivateLink link={myLink} brief />{/if}
+			{#each others as other (other.phrase)}
+				<Button variant="outline" onclick={() => become(other.phrase)}
+					>Go back to your other player ({other.name})</Button
+				>
+			{/each}
 			<p>
-				Your place in a match is kept in this browser only. Copy it to go on
-				from another one.
+				{guest
+					? 'Your rooms, as text, in case nothing else works:'
+					: 'Your place in a match is kept in this browser only. Copy it to go on from another one.'}
 			</p>
 			<textarea
 				class="h-20 w-full rounded border p-2 font-mono text-base md:text-xs"

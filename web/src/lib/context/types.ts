@@ -22,9 +22,10 @@ import type {SenderRegistry} from '#lib/core/connection/senders.js';
 import type {TxSource} from '#lib/core/connection/tx-source.js';
 import type {TrackedWalletClientAutoPopulate} from '@etherkit/viem-tx-tracker';
 import type {
-	MultiAccountDataStore,
+	AccountDataStore,
 	TransactionMetadata,
 } from '#lib/account/AccountData.js';
+import type {SecretFields} from '#lib/zk-game/synced-secrets.js';
 import type {DelegationStore} from '#lib/onchain/delegation.js';
 import type {AppMembers} from '#app-specific';
 import type {ClockStore} from '#lib/core/clock/index.js';
@@ -267,7 +268,8 @@ export type CoreContext = {
 	publicClient: TypedPublicClient;
 	account: AccountStore;
 	deployments: DeploymentsStore;
-	accountData: MultiAccountDataStore;
+	/** With the game's secrets (`SECRET_FIELDS`) beside `operations`. */
+	accountData: AccountDataStore<SecretFields>;
 	/**
 	 * Whether a sign-in is kept on this device ("do not ask again"), per kind of
 	 * sign-in; `undefined` where the app does not sign in. The connection says

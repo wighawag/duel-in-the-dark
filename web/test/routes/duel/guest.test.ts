@@ -78,14 +78,23 @@ describe('a guest', () => {
 		expect(get(guest)).toBe('idle');
 	});
 
+	it('comes back signed in, asking for nothing else', async () => {
+		const {guest, claim, connect} = setup();
+		await guest.resume();
+		await guest.resume();
+		expect(connect).toHaveBeenCalledTimes(1);
+		expect(claim).not.toHaveBeenCalled();
+		expect(get(guest)).toBe('idle');
+	});
+
 	it('asks a busy faucet again', async () => {
-		const {guest, claim} = setup({faucetRefuses: 1});
+		const {guest, claim} = setup({faucetRefuses: 4});
 		await guest.ensure();
-		expect(claim).toHaveBeenCalledTimes(2);
+		expect(claim).toHaveBeenCalledTimes(5);
 	});
 
 	it('says so when the faucet gives nothing, and can be tried again', async () => {
-		const {guest} = setup({faucetRefuses: 2});
+		const {guest} = setup({faucetRefuses: 5});
 		await expect(guest.ensure()).rejects.toThrow(/Try again/);
 		await expect(guest.ensure()).resolves.toBeUndefined();
 	});

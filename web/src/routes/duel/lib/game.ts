@@ -1,6 +1,10 @@
 import {get, writable, type Readable} from 'svelte/store';
 import type {Context} from '#lib/context/types.js';
-import type {DuelStateStore, MatchSummary} from '#lib/duel/state.js';
+import {
+	STATUS,
+	type DuelStateStore,
+	type MatchSummary,
+} from '#lib/duel/state.js';
 import {getZK, getCircuits} from '#lib/zk/index.js';
 import type {
 	AnswerChoice,
@@ -9,7 +13,8 @@ import type {
 	DuelState,
 	Transition,
 } from 'duel-in-the-dark-circuits/duel';
-import {createSecretStore, type SecretStore} from './secrets';
+import {createSyncedSecrets} from '#lib/zk-game/synced-secrets.js';
+import {createSecretStore, isSecret, type SecretStore} from './secrets';
 import {createHistory, type Ending, type HistoryEntry} from './history';
 import {NOW_LASTS, type Slot, type Window} from './schedule';
 import {receiptOf} from './receipt';
@@ -62,6 +67,14 @@ export type DuelGame = {
 		match: MatchSummary,
 		player: string | undefined,
 	): DuelSecret | undefined;
+	/**
+	 * Keeps what the player's other devices need where they can read it, and
+	 * asks for what this one lacks: called with the matches as they are read.
+	 */
+	shareSecrets(
+		matches: readonly MatchSummary[],
+		player: string | undefined,
+	): void;
 	/** resolves to the new match, once it is on the chain */
 	create(room: number, stake: bigint): Promise<bigint | undefined>;
 	/** opens a match for one of these times; resolves to it, as `create` does */
@@ -100,9 +113,15 @@ export type DuelGame = {
 	importSecrets(json: string): Promise<number>;
 };
 
+/** What nodes say of a transaction whose place another one of the same key took. */
+const TAKEN_NONCE = /underpriced|nonce too low|already known|nonce.*used/i;
+
 export function createDuelGame(
 	context: SendDeps &
-		Pick<Context, 'publicClient' | 'deployments' | 'onchainState'>,
+		Pick<
+			Context,
+			'publicClient' | 'deployments' | 'onchainState' | 'accountData'
+		>,
 	options: {
 		/** where secrets are kept; the browser's localStorage unless a test says otherwise */
 		storage?: Pick<Storage, 'getItem' | 'setItem'>;
@@ -133,12 +152,27 @@ export function createDuelGame(
 		return duel;
 	}
 
+	const synced = createSyncedSecrets({
+		accountData: context.accountData,
+		isSecret,
+	});
+
+	/** This browser's store first, and what the other devices share beside it. */
 	function secretsFor(player: string): SecretStore {
 		const {chain} = context.deployments.get();
-		return createSecretStore(
+		const local = createSecretStore(
 			{chainId: chain.id, contract: contract().address, player},
 			options.storage ?? localStorage,
 		);
+		return {
+			...local,
+			put(secret) {
+				local.put(secret);
+				synced.put(player, secret);
+			},
+			get: (commitment) =>
+				local.get(commitment) ?? synced.get(player, commitment),
+		};
 	}
 
 	function mySecret(
@@ -165,11 +199,13 @@ export function createDuelGame(
 		};
 	}
 
-	function requireSecret(state: DuelState, seat: number, player: string) {
-		const secret = secretsFor(player).get(state.commitments[seat]);
+	async function requireSecret(state: DuelState, seat: number, player: string) {
+		const find = () => secretsFor(player).get(state.commitments[seat]);
+		if (!find()) await synced.fetch();
+		const secret = find();
 		if (!secret) {
 			throw new Error(
-				'This browser does not hold the secret for this match. Import your backup to keep playing.',
+				'This browser does not know your room in this match. Open the match where you played last.',
 			);
 		}
 		return secret;
@@ -181,15 +217,37 @@ export function createDuelGame(
 		return seat;
 	}
 
+	/** Whether anything an action can change in `match` is no longer as shown. */
+	async function changed(match: MatchSummary): Promise<boolean> {
+		const [board, {state, seats}] = await Promise.all([
+			freshState(match),
+			context.publicClient.readContract({
+				...contract(),
+				functionName: 'getMatch',
+				args: [match.id],
+			}),
+		]);
+		const position = (m: Pick<MatchSummary, 'status' | 'seats' | 'board'>) => [
+			m.status,
+			...m.seats.map((s) => [s.player, s.commitment]),
+			...Object.entries(m.board).sort(),
+		];
+		const status = STATUS[state.status] ?? 'None';
+		return position({status, seats, board}).join() !== position(match).join();
+	}
+
 	/**
 	 * Waits for `hash` to be in a block and for the view to show it, so that the
 	 * page never offers an action on a board that has already changed. False
 	 * when that took too long: it is still on its way.
 	 */
-	async function confirmed(hash: `0x${string}`): Promise<boolean> {
+	async function confirmed(
+		hash: `0x${string}`,
+		overtaken: () => Promise<boolean>,
+	): Promise<boolean> {
 		let receipt;
 		try {
-			receipt = await receiptOf(context.publicClient, hash);
+			receipt = await receiptOf(context.publicClient, hash, {overtaken});
 		} catch {
 			return false;
 		}
@@ -199,11 +257,29 @@ export function createDuelGame(
 		return true;
 	}
 
-	/** Run one action: prove (optional), send, wait for it, report. */
+	/**
+	 * Run one action: prove (optional), send, wait for it, report.
+	 *
+	 * In a `match`, one that comes to nothing because the match moved on is no
+	 * failure: the same player has it open on another device, which did this
+	 * first (both give the answers that leave no choice). The board says the rest.
+	 */
 	async function run(
 		action: string,
 		steps: (player: `0x${string}`) => Promise<SendResult>,
+		match?: MatchSummary,
 	) {
+		const overtaken = async () => !!match && (await changed(match));
+		const movedOn = async (why: string) => {
+			// both devices sign with the same key: the node turns the second away
+			// while the first is not in a block yet
+			let tries = TAKEN_NONCE.test(why) ? 8 : 1;
+			for (;;) {
+				if (await overtaken().catch(() => false)) return true;
+				if (--tries === 0) return false;
+				await new Promise((resolve) => setTimeout(resolve, 700));
+			}
+		};
 		try {
 			if (options.prepare) {
 				activity.set({step: 'preparing', action});
@@ -218,18 +294,27 @@ export function createDuelGame(
 			const result = await steps(player);
 			if (result.status === 'submitted') {
 				activity.set({step: 'confirming', action});
-				if (await confirmed(result.hash)) {
+				if (await confirmed(result.hash, overtaken)) {
 					activity.set({step: 'idle'});
 					return;
 				}
 			}
-			activity.set({step: 'done', action, result});
+			activity.set(
+				result.status === 'error' &&
+					(await movedOn(`${result.message} ${result.details}`))
+					? {step: 'idle'}
+					: {step: 'done', action, result},
+			);
 		} catch (error) {
-			activity.set({
-				step: 'failed',
-				action,
-				message: error instanceof Error ? error.message : String(error),
-			});
+			activity.set(
+				(await movedOn(String(error)))
+					? {step: 'idle'}
+					: {
+							step: 'failed',
+							action,
+							message: error instanceof Error ? error.message : String(error),
+						},
+			);
 		}
 		void view.update();
 	}
@@ -250,22 +335,26 @@ export function createDuelGame(
 			secret: DuelSecret,
 		) => Promise<Transition & {secret?: DuelSecret}>,
 	) {
-		return run(action, async (player) => {
-			const state = await freshState(match);
-			const seat = requireSeat(match, player);
-			const t = await prove(
-				await prover(),
-				state,
-				requireSecret(state, seat, player),
-			);
-			if (t.secret) secretsFor(player).put(t.secret);
-			sending(action);
-			return sendAsSigner(action, (p) => ({
-				...contract(),
-				functionName: 'act',
-				args: [match.id, p, t.circuit, t.next, t.proof.proof],
-			}));
-		});
+		return run(
+			action,
+			async (player) => {
+				const state = await freshState(match);
+				const seat = requireSeat(match, player);
+				const t = await prove(
+					await prover(),
+					state,
+					await requireSecret(state, seat, player),
+				);
+				if (t.secret) secretsFor(player).put(t.secret);
+				sending(action);
+				return sendAsSigner(action, (p) => ({
+					...contract(),
+					functionName: 'act',
+					args: [match.id, p, t.circuit, t.next, t.proof.proof],
+				}));
+			},
+			match,
+		);
 	}
 
 	const history = createHistory({
@@ -286,6 +375,30 @@ export function createDuelGame(
 			return mySecret(match, player)?.room;
 		},
 		mySecret,
+
+		shareSecrets(matches, player) {
+			if (!player) return;
+			const {chain} = context.deployments.get();
+			const local = createSecretStore(
+				{chainId: chain.id, contract: contract().address, player},
+				options.storage ?? localStorage,
+			);
+			for (const match of matches) {
+				const seat = seatOf(match, player);
+				if (
+					seat === undefined ||
+					match.status === 'Finished' ||
+					match.status === 'Cancelled'
+				)
+					continue;
+				const {commitment} = match.seats[seat];
+				// not hidden yet
+				if (/^0x0+$/.test(commitment)) continue;
+				const secret = local.get(commitment);
+				if (secret) synced.put(player, secret);
+				else if (!synced.get(player, commitment)) void synced.fetch();
+			}
+		},
 
 		async create(room, stake) {
 			let mine: string | undefined;
@@ -346,16 +459,20 @@ export function createDuelGame(
 		},
 
 		takePlace(match, room) {
-			return run('Hide', async (player) => {
-				const {secret, proof} = await (await prover()).start(room);
-				secretsFor(player).put(secret);
-				sending('Hide');
-				return sendAsSigner('Hide', (p) => ({
-					...contract(),
-					functionName: 'takePlace',
-					args: [match.id, p, secret.commitment, proof.proof],
-				}));
-			});
+			return run(
+				'Hide',
+				async (player) => {
+					const {secret, proof} = await (await prover()).start(room);
+					secretsFor(player).put(secret);
+					sending('Hide');
+					return sendAsSigner('Hide', (p) => ({
+						...contract(),
+						functionName: 'takePlace',
+						args: [match.id, p, secret.commitment, proof.proof],
+					}));
+				},
+				match,
+			);
 		},
 
 		join(match, room) {
@@ -426,38 +543,50 @@ export function createDuelGame(
 		},
 
 		endTurn(match) {
-			return run('End the turn', async () => {
-				sending('End the turn');
-				return sendAsSigner('End the turn', (p) => ({
-					...contract(),
-					functionName: 'endTurn',
-					args: [match.id, p],
-				}));
-			});
+			return run(
+				'End the turn',
+				async () => {
+					sending('End the turn');
+					return sendAsSigner('End the turn', (p) => ({
+						...contract(),
+						functionName: 'endTurn',
+						args: [match.id, p],
+					}));
+				},
+				match,
+			);
 		},
 
 		claimTimeout(match) {
-			return run('End the match', async () => {
-				sending('End the match');
-				return sendAsSigner('End the match', () => ({
-					...contract(),
-					functionName: 'claimTimeout',
-					args: [match.id],
-					// about 80,000; not estimated (see WriteRequest)
-					gas: 300_000n,
-				}));
-			});
+			return run(
+				'End the match',
+				async () => {
+					sending('End the match');
+					return sendAsSigner('End the match', () => ({
+						...contract(),
+						functionName: 'claimTimeout',
+						args: [match.id],
+						// about 80,000; not estimated (see WriteRequest)
+						gas: 300_000n,
+					}));
+				},
+				match,
+			);
 		},
 
 		cancel(match) {
-			return run('Cancel the match', async () => {
-				sending('Cancel the match');
-				return sendFromAccount((p) => ({
-					...contract(),
-					functionName: 'cancelMatch',
-					args: [match.id, p],
-				}));
-			});
+			return run(
+				'Cancel the match',
+				async () => {
+					sending('Cancel the match');
+					return sendFromAccount((p) => ({
+						...contract(),
+						functionName: 'cancelMatch',
+						args: [match.id, p],
+					}));
+				},
+				match,
+			);
 		},
 
 		withdraw() {
