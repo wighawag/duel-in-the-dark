@@ -41,6 +41,9 @@ describe('Hide and Seek', () => {
 			name: /Open · 0\.01 ETH · yours/,
 		});
 		await expect(matchButton).toBeVisible({timeout: PROVING});
+		// A's match by its number: the suites beside this one create matches too, and
+		// the first open one in the list can be theirs.
+		const match = (await matchButton.first().textContent())!.match(/#\d+/)![0];
 
 		// Player B, in another browser context, joins it hiding in cell 6.
 		// The sign-in kept, as the fixture's own page keeps it.
@@ -57,8 +60,7 @@ describe('Hide and Seek', () => {
 		await connectWallet(b);
 		await fundWalletAccounts(b);
 		await b
-			.getByRole('button', {name: /Open · 0\.01 ETH/})
-			.first()
+			.getByRole('button', {name: new RegExp(`${match}\\b.*Open · 0\\.01 ETH`)})
 			.click();
 		await pickCell(b, 6);
 		await b.getByRole('button', {name: 'Join, hiding in cell 6'}).click();
