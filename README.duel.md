@@ -73,7 +73,7 @@ The contract takes every action through one function, `act(matchId, player, circ
 
 `duel.etherplay.io` is this game on playnet, Etherplay's own chain (7529638), whose money is worth nothing. Players are guests: no wallet, no stake, and nothing to approve (`web/src/routes/duel/lib/guest.ts`, turned on by `PUBLIC_GUEST_FAUCET_API` in `web/.env.playnet`). Whoever creates a match gets a link that opens it for the other player.
 
-- **The page**: Cloudflare Pages builds the `playtest` branch (`sites.json`, made with [cf-sites](https://github.com/wighawag/cf-sites)), so a push to that branch publishes it.
+- **The page**: Cloudflare Pages builds `main` (`sites.json`, made with [cf-sites](https://github.com/wighawag/cf-sites)), so every push to `main` publishes it. A change to the contracts goes to playnet first (below).
 - **The contracts**: `node scripts/playnet.mjs contracts`, then commit `contracts/deployments/playnet`, which the build reads.
 - **The players' gas**: a faucet worker without a captcha (`faucet/`), put there by `node scripts/playnet.mjs faucet`.
 - **Try it**: `node scripts/playtest-match.mjs https://duel.etherplay.io` plays a whole match with two browser profiles, one of them a phone, and prints how long each action took.
