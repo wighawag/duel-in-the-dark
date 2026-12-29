@@ -3,7 +3,7 @@ import {get} from 'svelte/store';
 import {createContext} from '#lib/context/index.js';
 import {createEmbeddedWorld, type EmbeddedWorld} from '#lib/embedded/index.js';
 import {config, extensions} from 'duel-in-the-dark-contracts/rocketh/config.js';
-import {APP_SCRIPTS} from '../../lib/app-world';
+import {APP_SCRIPTS} from '#app-specific/test-world';
 import {createInRangeDemo} from '../../../src/routes/zk/lib/inRange';
 
 // The /zk page's own logic against a real chain: an embedded world (a node

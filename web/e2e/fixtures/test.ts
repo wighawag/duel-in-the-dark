@@ -8,7 +8,7 @@ import {
 import {createPublicClient, createWalletClient, http} from 'viem';
 import {mnemonicToAccount} from 'viem/accounts';
 import {E2E_ACCOUNT_POOL_SIZE, assertImpersonationOff} from './accounts';
-import {MAIN_PAGE} from '../routes';
+import {MAIN_PAGE} from '#app-specific/e2e';
 import {keptSignInOrigins} from './account-data';
 
 /**

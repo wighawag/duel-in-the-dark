@@ -34,8 +34,11 @@ minimumReleaseAgeExclude:
   - "@ldenv/*"
   - "@missiv/*"
   - "@observator/*"
+  - "@pagurus/*"
   - "@push-notification/*"
   - "@rocketh/*"
+  - "@webevm/*"
+  - evm2-wasm
   - "purgatory*"
   - "named-logs*"
   - ask-env
@@ -47,6 +50,7 @@ minimumReleaseAgeExclude:
   - eip-1193-accounts-wrapper
   - ethereum-contracts-test-suite
   - etherfold
+  - evm-wasm-loader
   - expand-vars
   - faucet-client
   - faucet-server
@@ -73,6 +77,7 @@ minimumReleaseAgeExclude:
   - revm-wasm
   - rocketh
   - set-defaults
+  - solidity-debug-wasm
   - solidity-kit
   - solidity-proxy
   - starknet-core
